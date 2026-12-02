@@ -1436,14 +1436,25 @@ function mgNorm(s) {
   return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 }
-// "FC Barcelona vs RC Celta de Vigo Tickets 🇪🇸" → ["FC Barcelona", "RC Celta de Vigo"]
-function mgSplitTitle(title) {
+// "Getafe CF vs Valencia CF La Liga Tickets 🇪🇸" → ["Getafe CF", "Valencia CF"]
+// Quita banderas, "Tickets", el nombre de la competición al final y la ronda (Semifinal, Final…).
+const MG_ROUND = /\s+(semi[- ]?finals?( \d)?|quarter[- ]?finals?( \d)?|round of \d+|final|3rd place match)$/i;
+function mgCleanTitle(title, comp) {
   let t = String(title || '').replace(/[\u{1F1E6}-\u{1F1FF}]/gu, '').replace(/\s+/g, ' ').trim();
-  t = t.replace(/\s+(tickets?|entradas)\s*$/i, '').trim();
-  const parts = t.split(/\s+vs\.?\s+/i);
+  t = t.replace(/\s+(tickets?|entradas)$/i, '').trim();
+  const c = mgNorm(comp);
+  if (c) {
+    const w = t.split(' '), k = String(comp).trim().split(/\s+/).length;
+    if (w.length > k && mgNorm(w.slice(-k).join(' ')) === c) t = w.slice(0, -k).join(' ');
+  }
+  return t.replace(MG_ROUND, '').trim();
+}
+function mgSplitTitle(title, comp) {
+  const parts = mgCleanTitle(title, comp).split(/\s+vs\.?\s+/i);
   if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) return null;
   return [parts[0].trim(), parts[1].trim()];
 }
+const MG_NOT_SOCCER = /\bNFL\b|super bowl/i;
 const MG_WOMEN = /\b(women|womens|woman|femenino|feminino|femenil|frauen|femminile|feminine|ladies|wfc)\b/i;
 // index: mapa nombre normalizado → [participantes]
 function mgBuildIndex(parts) {
@@ -1482,7 +1493,13 @@ function mgNewUrl(url, oldSku, newSku) {
 function mgAnalyzeProduct(prod, idx, todayStr) {
   const r = { id: prod.id, title: prod.title, comp: prod.comp || '', oldSku: prod.sku || '', variantId: prod.variantId, vg: prod.vg || '', dt: prod.dt || '' };
   const tc = mgTicomboInfo(prod.vg);
-  const sides = mgSplitTitle(prod.title);
+  if (MG_NOT_SOCCER.test(prod.comp || '')) { r.estado = 'Fuera'; r.motivo = 'no es fútbol (NFL)'; return r; }
+  let sides = mgSplitTitle(prod.title, prod.comp);
+  let finalP = null;
+  if (!sides) { // finales sin equipos: "Final Champions League" → participante Final + "Por definir"
+    const f = mgFind(idx, String(prod.title).replace(/[\u{1F1E6}-\u{1F1FF}]/gu, '').replace(/\s+(tickets?|entradas)\s*$/i, '').trim(), prod.title);
+    if (f.p && /XX\d$/.test(f.p.codigo || '')) finalP = f.p;
+  }
   if (!tc || !tc.football) { if (!(tc === null && sides)) { r.estado = 'Fuera'; r.motivo = tc ? 'no es fútbol' : 'sin enlace de Ticombo'; return r; } }
   if (prod.pa) { r.estado = 'Ya migrada'; return r; }
   const m = String(prod.sku || '').match(/^(\d{8})/);
@@ -1492,8 +1509,11 @@ function mgAnalyzeProduct(prod, idx, todayStr) {
   if (+d8.slice(0, 4) >= 2029) { r.estado = 'Fecha provisional'; r.motivo = 'fecha 2029/2030: se migra al tener fecha real'; return r; }
   if (!tc) { r.estado = 'Revisar'; r.motivo = 'enlace no es de Ticombo'; return r; }
   if (!tc.pid) { r.estado = 'Revisar'; r.motivo = 'enlace de Ticombo sin p_id'; return r; }
-  if (!sides) { r.estado = 'Revisar'; r.motivo = 'el título no se puede partir en local / visitante'; return r; }
-  const L = mgFind(idx, sides[0], prod.title), V = mgFind(idx, sides[1], prod.title);
+  let L, V;
+  if (finalP) { L = { p: finalP }; V = mgFind(idx, 'Por definir', ''); }
+  else if (!sides) { r.estado = 'Revisar'; r.motivo = 'el título no se puede partir en local / visitante'; return r; }
+  else { L = mgFind(idx, sides[0], prod.title); V = mgFind(idx, sides[1], prod.title); }
+  sides = sides || [finalP.name, 'Por definir'];
   r.local = L.p ? L.p.name : sides[0]; r.visit = V.p ? V.p.name : sides[1];
   if (L.err || V.err) { r.estado = 'Revisar'; r.motivo = [L.err && 'local ' + L.err, V.err && 'visitante ' + V.err].filter(Boolean).join(' | '); return r; }
   if (L.p.id === V.p.id) { r.estado = 'Revisar'; r.motivo = 'local y visitante son el mismo participante'; return r; }
