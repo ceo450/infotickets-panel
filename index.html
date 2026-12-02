@@ -108,6 +108,7 @@
   <div class="nav-tab" onclick="showPage('config')" id="tab-config">⚙️ Configuración</div>
   <div class="nav-tab" onclick="showPage('browse-ai')" id="tab-browse-ai">🤖 Browse AI</div>
   <div class="nav-tab" onclick="showPage('participantes')" id="tab-participantes">👥 Participantes</div>
+  <div class="nav-tab" onclick="showPage('migracion')" id="tab-migracion">🔄 Migración</div>
 </header>
 <!-- PAGE: PANEL -->
 <div class="page active" id="page-panel">
@@ -229,6 +230,29 @@
     </div>
     <div id="pt-progress" style="margin-top:14px;font-size:13px"></div>
     <div id="pt-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:260px;overflow:auto;white-space:pre-wrap"></div>
+  </div>
+</div>
+</div>
+<!-- PAGE: MIGRACION -->
+<div class="page" id="page-migracion">
+<div class="container">
+  <div class="card">
+    <p class="card-title">🔄 Migrar fichas de fútbol al formato nuevo (solo datos)</p>
+    <div class="tip">Paso 1 <b>Analizar</b>: lee de Shopify las fichas de fútbol futuras y los participantes, y propone el cambio de cada ficha. No cambia nada.<br>
+    Paso 2 <b>Migrar</b>: en cada ficha cambia el SKU por el nuevo y guarda participantes, clave de matching, SKU antiguo y los campos de Ticombo (ID, enlace con el SKU nuevo y proveedor activo). <b>No toca</b> la plantilla, el título, la URL, la fecha ni el enlace que se ve hoy (viagogo_url). Se puede deshacer.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn-secondary" id="mg-analyze-btn" onclick="mgAnalyze()">🔍 1. Analizar</button>
+      <label style="font-size:13px;display:flex;align-items:center;gap:6px">Fichas del lote <input type="number" id="mg-n" value="25" min="1" max="400" style="width:70px"></label>
+      <button class="btn-secondary" id="mg-pick-btn" onclick="mgPick()" disabled>🎯 Elegir lote variado</button>
+      <button class="btn-primary" id="mg-run-btn" onclick="mgRun()" disabled>⬆️ 2. Migrar el lote</button>
+      <button class="btn-secondary" id="mg-stop-btn" onclick="mgStop=true" disabled>⏹ Parar</button>
+      <button class="btn-secondary" id="mg-csv-btn" onclick="mgCSV()" disabled>📥 CSV del análisis</button>
+      <button class="btn-secondary" id="mg-undo-btn" onclick="mgUndo()">↩️ Deshacer última migración</button>
+    </div>
+    <div id="mg-progress" style="margin-top:14px;font-size:13px"></div>
+    <div id="mg-summary" style="margin-top:10px;font-size:14px"></div>
+    <div id="mg-table" style="margin-top:14px"></div>
+    <div id="mg-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:260px;overflow:auto;white-space:pre-wrap"></div>
   </div>
 </div>
 </div>
@@ -1401,6 +1425,268 @@ async function ptRun(limit) {
   document.getElementById('pt-stop-btn').disabled = true;
 }
 function alertBox(msg) { document.getElementById('pt-progress').innerHTML = `<div class="error-box">⚠️ ${msg}</div>`; }
+// ── MIGRACIÓN DE FICHAS DE FÚTBOL (Bloque 2) ──────────────────────────────────
+// Analiza las fichas de fútbol futuras con la plantilla antigua y las pasa al
+// formato de datos nuevo (participantes, SKU nuevo, SKU antiguo, campos de
+// Ticombo). No toca plantilla, título, handle, fecha ni viagogo_url.
+const MG_UNDO_KEY = 'it_mg_undo';
+let mgRows = [], mgBatch = [], mgStop = false, mgTicomboGid = null;
+
+function mgNorm(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+// "FC Barcelona vs RC Celta de Vigo Tickets 🇪🇸" → ["FC Barcelona", "RC Celta de Vigo"]
+function mgSplitTitle(title) {
+  let t = String(title || '').replace(/[\u{1F1E6}-\u{1F1FF}]/gu, '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/\s+(tickets?|entradas)\s*$/i, '').trim();
+  const parts = t.split(/\s+vs\.?\s+/i);
+  if (parts.length !== 2 || !parts[0].trim() || !parts[1].trim()) return null;
+  return [parts[0].trim(), parts[1].trim()];
+}
+const MG_WOMEN = /\b(women|womens|woman|femenino|feminino|femenil|frauen|femminile|feminine|ladies|wfc)\b/i;
+// index: mapa nombre normalizado → [participantes]
+function mgBuildIndex(parts) {
+  const idx = new Map();
+  for (const p of parts) {
+    const names = new Set([p.name, ...(p.alias || [])].map(mgNorm).filter(Boolean));
+    for (const n of names) { if (!idx.has(n)) idx.set(n, []); if (!idx.get(n).includes(p)) idx.get(n).push(p); }
+  }
+  return idx;
+}
+// Devuelve {p} si hay uno claro, {err} si no.
+function mgFind(idx, name, title) {
+  let c = idx.get(mgNorm(name)) || [];
+  if (!c.length) return { err: `"${name}": no encontrado` };
+  if (c.length > 1) {
+    const women = MG_WOMEN.test(title);
+    const sex = c.filter(p => (p.codigo || '')[3] === (women ? 'F' : 'M'));
+    if (sex.length) c = sex;
+  }
+  if (c.length > 1) { const a = c.filter(p => (p.codigo || '')[4] === 'A'); if (a.length) c = a; }
+  if (c.length > 1) return { err: `"${name}": varios posibles (${c.map(p => p.codigo).join(', ')})` };
+  return { p: c[0] };
+}
+function mgTicomboInfo(url) {
+  const u = String(url || '');
+  if (!/ticombo/i.test(u)) return null;
+  const pid = (u.match(/\[p_id:([^\]]+)\]/) || [])[1] || '';
+  let dest = ''; try { dest = decodeURIComponent((u.split('destination:')[1] || '')); } catch (e) {}
+  return { pid, football: /football-tickets/i.test(dest), dest };
+}
+function mgNewUrl(url, oldSku, newSku) {
+  if (/\/ar:[^/]*/.test(url)) return url.replace(/\/ar:[^/]*/, `/ar:${newSku}`);
+  return url.replace(/\/pubref:([^/]*)/, `/pubref:$1/ar:${newSku}`);
+}
+// prod: {id,title,variantId,sku,vg,dt,comp,pa}; devuelve fila de análisis
+function mgAnalyzeProduct(prod, idx, todayStr) {
+  const r = { id: prod.id, title: prod.title, comp: prod.comp || '', oldSku: prod.sku || '', variantId: prod.variantId, vg: prod.vg || '', dt: prod.dt || '' };
+  const tc = mgTicomboInfo(prod.vg);
+  const sides = mgSplitTitle(prod.title);
+  if (!tc || !tc.football) { if (!(tc === null && sides)) { r.estado = 'Fuera'; r.motivo = tc ? 'no es fútbol' : 'sin enlace de Ticombo'; return r; } }
+  if (prod.pa) { r.estado = 'Ya migrada'; return r; }
+  const m = String(prod.sku || '').match(/^(\d{8})/);
+  if (!m) { r.estado = 'Revisar'; r.motivo = 'SKU antiguo sin fecha'; return r; }
+  const d8 = m[1], iso = `${d8.slice(0,4)}-${d8.slice(4,6)}-${d8.slice(6,8)}`;
+  if (iso < todayStr) { r.estado = 'Fuera'; r.motivo = 'partido ya jugado'; return r; }
+  if (+d8.slice(0, 4) >= 2029) { r.estado = 'Fecha provisional'; r.motivo = 'fecha 2029/2030: se migra al tener fecha real'; return r; }
+  if (!tc) { r.estado = 'Revisar'; r.motivo = 'enlace no es de Ticombo'; return r; }
+  if (!tc.pid) { r.estado = 'Revisar'; r.motivo = 'enlace de Ticombo sin p_id'; return r; }
+  if (!sides) { r.estado = 'Revisar'; r.motivo = 'el título no se puede partir en local / visitante'; return r; }
+  const L = mgFind(idx, sides[0], prod.title), V = mgFind(idx, sides[1], prod.title);
+  r.local = L.p ? L.p.name : sides[0]; r.visit = V.p ? V.p.name : sides[1];
+  if (L.err || V.err) { r.estado = 'Revisar'; r.motivo = [L.err && 'local ' + L.err, V.err && 'visitante ' + V.err].filter(Boolean).join(' | '); return r; }
+  if (L.p.id === V.p.id) { r.estado = 'Revisar'; r.motivo = 'local y visitante son el mismo participante'; return r; }
+  r.estado = 'OK';
+  r.localGid = L.p.id; r.visitGid = V.p.id;
+  r.newSku = d8 + L.p.codigo + V.p.codigo;
+  r.matchKey = `${iso}|${L.p.codigo}|${V.p.codigo}`;
+  r.pid = tc.pid;
+  r.newUrl = mgNewUrl(prod.vg, prod.sku, r.newSku);
+  return r;
+}
+// Marca duplicados (misma clave) y elige un lote variado (por competición)
+function mgMarkDuplicates(rows) {
+  const by = {};
+  rows.filter(r => r.estado === 'OK').forEach(r => (by[r.matchKey] = by[r.matchKey] || []).push(r));
+  Object.values(by).filter(a => a.length > 1).forEach(a => a.forEach(r => { r.estado = 'Duplicada'; r.motivo = `mismo partido en ${a.length} fichas (se resuelve en el Bloque 3)`; }));
+}
+function mgPickVaried(rows, n) {
+  const groups = {};
+  rows.filter(r => r.estado === 'OK').forEach(r => (groups[r.comp || '—'] = groups[r.comp || '—'] || []).push(r));
+  const lists = Object.values(groups).sort((a, b) => b.length - a.length);
+  const out = [];
+  for (let i = 0; out.length < n; i++) {
+    let added = false;
+    for (const l of lists) { if (l[i] && out.length < n) { out.push(l[i]); added = true; } }
+    if (!added) break;
+  }
+  return out;
+}
+function mgMetafields(r, ticomboGid) {
+  const o = r.id;
+  return [
+    { ownerId: o, namespace: 'event', key: 'participants', type: 'list.metaobject_reference', value: JSON.stringify([r.localGid, r.visitGid]) },
+    { ownerId: o, namespace: 'event', key: 'match_key', type: 'single_line_text_field', value: r.matchKey },
+    { ownerId: o, namespace: 'event', key: 'sku_antiguo', type: 'list.single_line_text_field', value: JSON.stringify([r.oldSku]) },
+    { ownerId: o, namespace: 'suppliers', key: 'ticombo_event_id', type: 'single_line_text_field', value: r.pid },
+    { ownerId: o, namespace: 'suppliers', key: 'ticombo_url', type: 'url', value: r.newUrl },
+    { ownerId: o, namespace: 'suppliers', key: 'active', type: 'list.metaobject_reference', value: JSON.stringify([ticomboGid]) },
+  ];
+}
+const MG_KEYS = [['event','participants'],['event','match_key'],['event','sku_antiguo'],['suppliers','ticombo_event_id'],['suppliers','ticombo_url'],['suppliers','active']];
+
+
+// ── Parte del navegador ──
+function mgLog(line) { const el = document.getElementById('mg-log'); el.textContent += line + '\n'; el.scrollTop = el.scrollHeight; }
+function mgProg(html) { document.getElementById('mg-progress').innerHTML = html; }
+async function mgGQL(q, v) {
+  for (let t = 1; ; t++) {
+    try { return await shopifyGraphQL(q, v); }
+    catch (e) { if (t > 5) throw e; await sleep(e.throttled ? 4000 : 1500 * t); }
+  }
+}
+async function mgLoadParticipants() {
+  const out = []; let after = null;
+  do {
+    const d = await mgGQL(`query($a:String){ metaobjects(type:"participant", first:250, after:$a){ pageInfo{hasNextPage endCursor} nodes{ id handle name:field(key:"name"){value} codigo:field(key:"codigo"){value} alias:field(key:"alias"){value} } } }`, { a: after });
+    d.metaobjects.nodes.forEach(n => {
+      let alias = []; try { alias = JSON.parse(n.alias?.value || '[]'); } catch (e) {}
+      out.push({ id: n.id, name: n.name?.value || '', codigo: (n.codigo?.value || n.handle || '').toUpperCase(), alias });
+    });
+    after = d.metaobjects.pageInfo.hasNextPage ? d.metaobjects.pageInfo.endCursor : null;
+    mgProg(`⏳ Participantes: ${out.length}`);
+  } while (after);
+  return out;
+}
+async function mgLoadProducts() {
+  const out = []; let after = null;
+  do {
+    const d = await mgGQL(`query($a:String){ products(first:50, after:$a, query:"status:active"){ pageInfo{hasNextPage endCursor} nodes{ id title templateSuffix variants(first:2){nodes{id sku}} vg:metafield(namespace:"custom",key:"viagogo_url"){value} dt:metafield(namespace:"my_fields",key:"date_and_time"){value} comp:metafield(namespace:"custom",key:"competicion"){value} pa:metafield(namespace:"event",key:"participants"){value} } } }`, { a: after });
+    d.products.nodes.forEach(n => {
+      const v = n.variants.nodes;
+      out.push({ id: n.id, title: n.title, tpl: n.templateSuffix, variantId: v[0]?.id, nVariants: v.length, sku: v[0]?.sku || '', vg: n.vg?.value, dt: n.dt?.value, comp: n.comp?.value, pa: n.pa?.value });
+    });
+    after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
+    mgProg(`⏳ Fichas leídas: ${out.length}`);
+    await sleep(300);
+  } while (after);
+  return out;
+}
+async function mgAnalyze() {
+  if (!shopifyConfigured()) { mgProg('<div class="error-box">⚠️ Configura Shopify primero</div>'); return; }
+  const btn = document.getElementById('mg-analyze-btn'); btn.disabled = true;
+  document.getElementById('mg-log').textContent = ''; document.getElementById('mg-table').innerHTML = '';
+  try {
+    const t = await mgGQL(`{ metaobjectByHandle(handle:{type:"supplier", handle:"ticombo"}){ id } }`);
+    mgTicomboGid = t.metaobjectByHandle?.id;
+    if (!mgTicomboGid) throw new Error('No encuentro el Supplier "ticombo" en Shopify');
+    const parts = await mgLoadParticipants();
+    const idx = mgBuildIndex(parts);
+    const prods = await mgLoadProducts();
+    const today = new Date().toISOString().slice(0, 10);
+    mgRows = prods.map(p => {
+      const r = mgAnalyzeProduct(p, idx, today);
+      if (r.estado === 'OK' && p.nVariants > 1) { r.estado = 'Revisar'; r.motivo = 'tiene más de una variante'; }
+      return r;
+    });
+    mgMarkDuplicates(mgRows);
+    const c = {}; mgRows.forEach(r => c[r.estado] = (c[r.estado] || 0) + 1);
+    const futbol = mgRows.filter(r => r.estado !== 'Fuera').length;
+    document.getElementById('mg-summary').innerHTML =
+      `📊 ${prods.length} fichas activas · ${parts.length} participantes<br>⚽ Fichas de fútbol futuras: <b>${futbol}</b> → ✅ OK <b>${c['OK']||0}</b> · ⚠️ Revisar ${c['Revisar']||0} · 👯 Duplicadas ${c['Duplicada']||0} · 📅 Fecha provisional ${c['Fecha provisional']||0} · ✔️ Ya migradas ${c['Ya migrada']||0}<br><span style="color:#6e6e73;font-size:12px">Fuera del análisis (no fútbol o ya jugados): ${c['Fuera']||0}</span>`;
+    mgProg('✅ Análisis hecho. No se ha cambiado nada. Pulsa «Elegir lote variado».');
+    ['mg-pick-btn','mg-csv-btn'].forEach(id => document.getElementById(id).disabled = false);
+  } catch (e) { mgProg(`<div class="error-box">❌ ${e.message}</div>`); }
+  btn.disabled = false;
+}
+function mgEsc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function mgPick() {
+  const n = Math.max(1, +document.getElementById('mg-n').value || 25);
+  mgBatch = mgPickVaried(mgRows, n);
+  document.getElementById('mg-table').innerHTML = `<p style="font-size:13px;margin-bottom:8px">Lote de <b>${mgBatch.length}</b> fichas (repartidas por competición). Revisa la tabla antes de migrar:</p>
+  <div class="sheet-wrap"><table class="sheet"><thead><tr><th class="sheet-num">#</th><th>Título actual</th><th>Competición</th><th>Local</th><th>Visitante</th><th>SKU antiguo</th><th>SKU nuevo</th><th>ID Ticombo</th></tr></thead><tbody>${
+    mgBatch.map((r, i) => `<tr><td class="sheet-num">${i+1}</td><td>${mgEsc(r.title)}</td><td>${mgEsc(r.comp)}</td><td>${mgEsc(r.local)}</td><td>${mgEsc(r.visit)}</td><td>${mgEsc(r.oldSku)}</td><td><b>${mgEsc(r.newSku)}</b></td><td style="font-size:11px">${mgEsc(r.pid)}</td></tr>`).join('')
+  }</tbody></table></div>`;
+  document.getElementById('mg-run-btn').disabled = !mgBatch.length;
+}
+async function mgRun() {
+  if (!mgBatch.length || !mgTicomboGid) return;
+  if (!confirm(`¿Migrar ${mgBatch.length} fichas? Cambia el SKU y añade los campos nuevos. No cambia nada visible en la web.`)) return;
+  mgStop = false;
+  ['mg-run-btn','mg-pick-btn','mg-analyze-btn'].forEach(id => document.getElementById(id).disabled = true);
+  document.getElementById('mg-stop-btn').disabled = false;
+  const undo = { fecha: new Date().toISOString(), fichas: [] };
+  const STEP = 4; let ok = 0, ko = 0;
+  for (let i = 0; i < mgBatch.length && !mgStop; i += STEP) {
+    const b = mgBatch.slice(i, i + STEP);
+    try {
+      // 1) campos nuevos (metafieldsSet es atómico: o entran todos los del lote o ninguno)
+      const d1 = await mgGQL(`mutation($mf: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $mf) { userErrors { field message } } }`, { mf: b.flatMap(r => mgMetafields(r, mgTicomboGid)) });
+      const mfErr = d1.metafieldsSet.userErrors || [];
+      if (mfErr.length) {
+        ko += b.length; mgLog(`❌ Lote ${i/STEP+1} (sin cambios): ${mfErr.map(e => (e.field||[]).join('.') + ' ' + e.message).join('; ')}`);
+        b.forEach(r => undo.fichas.push({ id: r.id, variantId: r.variantId, oldSku: r.oldSku, newSku: r.newSku, title: r.title }));
+      } else {
+        // 2) SKU nuevo
+        const defs = [], body = [], vars = {};
+        b.forEach((r, k) => {
+          defs.push(`$p${k}: ID!, $v${k}: [ProductVariantsBulkInput!]!`);
+          body.push(`s${k}: productVariantsBulkUpdate(productId: $p${k}, variants: $v${k}) { userErrors { field message } }`);
+          vars['p'+k] = r.id; vars['v'+k] = [{ id: r.variantId, inventoryItem: { sku: r.newSku } }];
+        });
+        const d = await mgGQL(`mutation(${defs.join(', ')}) { ${body.join(' ')} }`, vars);
+        b.forEach((r, k) => {
+          const errs = d['s'+k].userErrors || [];
+          if (errs.length) { ko++; mgLog(`❌ ${r.title} (campos guardados, SKU sin cambiar): ${errs.map(e => e.message).join('; ')}`); }
+          else { ok++; r.estado = 'Migrada'; mgLog(`✅ ${r.title} → ${r.newSku}`); }
+          undo.fichas.push({ id: r.id, variantId: r.variantId, oldSku: r.oldSku, newSku: r.newSku, title: r.title });
+        });
+      }
+    } catch (e) { ko += b.length; mgLog(`❌ Lote ${i/STEP+1}: ${e.message}`); b.forEach(r => undo.fichas.push({ id: r.id, variantId: r.variantId, oldSku: r.oldSku, newSku: r.newSku, title: r.title })); }
+    localStorage.setItem(MG_UNDO_KEY, JSON.stringify(undo));
+    mgProg(`⏳ ${ok + ko} / ${mgBatch.length} · ✅ ${ok} · ❌ ${ko}`);
+    await sleep(800);
+  }
+  mgProg(`${mgStop ? '⏹ Parado' : '🏁 Terminado'} · ✅ ${ok} · ❌ ${ko}. Si algo no cuadra, «Deshacer última migración» lo devuelve todo como estaba.`);
+  document.getElementById('mg-stop-btn').disabled = true;
+  ['mg-pick-btn','mg-analyze-btn'].forEach(id => document.getElementById(id).disabled = false);
+  mgBatch = [];
+}
+async function mgUndo() {
+  let u; try { u = JSON.parse(localStorage.getItem(MG_UNDO_KEY) || 'null'); } catch (e) {}
+  if (!u || !u.fichas?.length) { mgProg('No hay ninguna migración que deshacer en este navegador.'); return; }
+  if (!confirm(`¿Deshacer la migración del ${u.fecha.slice(0,16).replace('T',' ')} (${u.fichas.length} fichas)? Vuelve el SKU antiguo y borra los campos nuevos.`)) return;
+  let ok = 0, ko = 0;
+  for (let i = 0; i < u.fichas.length; i += 4) {
+    const b = u.fichas.slice(i, i + 4);
+    const defs = ['$del: [MetafieldIdentifierInput!]!'], body = ['del: metafieldsDelete(metafields: $del) { userErrors { field message } }'], vars = { del: [] };
+    b.forEach((f, k) => {
+      MG_KEYS.forEach(([ns, key]) => vars.del.push({ ownerId: f.id, namespace: ns, key }));
+      defs.push(`$p${k}: ID!, $v${k}: [ProductVariantsBulkInput!]!`);
+      body.push(`s${k}: productVariantsBulkUpdate(productId: $p${k}, variants: $v${k}) { userErrors { field message } }`);
+      vars['p'+k] = f.id; vars['v'+k] = [{ id: f.variantId, inventoryItem: { sku: f.oldSku } }];
+    });
+    try {
+      const d = await mgGQL(`mutation(${defs.join(', ')}) { ${body.join(' ')} }`, vars);
+      b.forEach((f, k) => { const e = d['s'+k].userErrors || []; if (e.length) { ko++; mgLog(`❌ ${f.title}: ${e.map(x => x.message).join('; ')}`); } else { ok++; mgLog(`↩️ ${f.title} → ${f.oldSku}`); } });
+      (d.del.userErrors || []).forEach(e => mgLog(`⚠️ ${e.message}`));
+    } catch (e) { ko += b.length; mgLog(`❌ ${e.message}`); }
+    mgProg(`⏳ Deshaciendo ${ok + ko} / ${u.fichas.length}`);
+    await sleep(800);
+  }
+  if (!ko) localStorage.removeItem(MG_UNDO_KEY);
+  mgProg(`↩️ Deshecho · ✅ ${ok} · ❌ ${ko}`);
+}
+function mgCSV() {
+  const cols = ['estado','motivo','title','comp','local','visit','oldSku','newSku','pid','matchKey','id'];
+  const head = ['Estado','Qué revisar','Título actual','Competición','Local','Visitante','SKU antiguo','SKU nuevo','ID Ticombo','Clave de matching','ID producto'];
+  const rows = mgRows.filter(r => r.estado !== 'Fuera');
+  const csv = [head, ...rows.map(r => cols.map(c => r[c] ?? ''))].map(a => a.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = `migracion_analisis_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+}
 </script>
 </body>
 </html>
