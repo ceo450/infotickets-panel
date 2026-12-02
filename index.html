@@ -107,6 +107,7 @@
   <div class="nav-tab active" onclick="showPage('panel')" id="tab-panel">Panel</div>
   <div class="nav-tab" onclick="showPage('config')" id="tab-config">⚙️ Configuración</div>
   <div class="nav-tab" onclick="showPage('browse-ai')" id="tab-browse-ai">🤖 Browse AI</div>
+  <div class="nav-tab" onclick="showPage('participantes')" id="tab-participantes">👥 Participantes</div>
 </header>
 <!-- PAGE: PANEL -->
 <div class="page active" id="page-panel">
@@ -210,6 +211,24 @@
     </div>
     <div class="conflict-box" id="ba-conflict-box"></div>
     <div class="log-box" id="ba-log-box"></div>
+  </div>
+</div>
+</div>
+<!-- PAGE: PARTICIPANTES -->
+<div class="page" id="page-participantes">
+<div class="container">
+  <div class="card">
+    <p class="card-title">👥 Importar equipos y artistas a Shopify (metaobject Participant)</p>
+    <div class="tip">Elige el archivo <b>participantes_shopify.json</b> que te ha preparado Claude a partir de la hoja PARTICIPANTES_EQUIPOS. Cada participante se crea o se actualiza por su código (handle). No borra nada y no cambia nada visible en la web. Los campos vacíos no tocan lo que ya haya en Shopify.</div>
+    <input type="file" id="pt-file" accept=".json,application/json" onchange="ptLoadFile(event)" />
+    <div id="pt-summary" style="margin-top:14px;font-size:14px"></div>
+    <div style="display:flex;gap:10px;margin-top:14px">
+      <button class="btn-secondary" id="pt-test-btn" onclick="ptRun(5)" disabled>🧪 Probar con 5</button>
+      <button class="btn-primary" id="pt-run-btn" onclick="ptRun(0)" disabled>⬆️ Importar todos</button>
+      <button class="btn-secondary" id="pt-stop-btn" onclick="ptStop=true" disabled>⏹ Parar</button>
+    </div>
+    <div id="pt-progress" style="margin-top:14px;font-size:13px"></div>
+    <div id="pt-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:260px;overflow:auto;white-space:pre-wrap"></div>
   </div>
 </div>
 </div>
@@ -1306,6 +1325,82 @@ document.addEventListener('DOMContentLoaded', () => {
   baInit();
   loadVersionTag();
 });
+
+// ── PARTICIPANTES → SHOPIFY (metaobject Participant) ──────────────────────────
+const SHOPIFY_API_VERSION = '2026-10';
+let ptData = [], ptStop = false, ptDone = new Set();
+function ptLoadFile(ev) {
+  const f = ev.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const j = JSON.parse(r.result);
+      ptData = j.participantes || [];
+      const conColeccion = ptData.filter(p => p.fields.some(x => x.key === 'coleccion')).length;
+      document.getElementById('pt-summary').innerHTML = `📄 ${ptData.length} participantes (${conColeccion} con colección) · generado ${j.generado || '?'}`;
+      document.getElementById('pt-test-btn').disabled = false;
+      document.getElementById('pt-run-btn').disabled = false;
+      ptDone = new Set();
+    } catch (e) { document.getElementById('pt-summary').innerHTML = `<div class="error-box">❌ Archivo no válido: ${e.message}</div>`; }
+  };
+  r.readAsText(f, 'utf-8');
+}
+async function shopifyGraphQL(query, variables) {
+  const token = await getShopifyToken();
+  const store = cleanField('shop-store');
+  const url = `${PROXY}/?url=${encodeURIComponent(`https://${store}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`)}&shopify_token=${encodeURIComponent(token)}`;
+  const res = await shopifyFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }) });
+  const raw = await res.text();
+  let data; try { data = JSON.parse(raw); } catch (e) { throw new Error(extractShopifyError(res.status, raw)); }
+  if (data.errors) {
+    const msg = Array.isArray(data.errors) ? data.errors.map(e => e.message).join('; ') : JSON.stringify(data.errors);
+    if (/throttled/i.test(msg)) { const e = new Error(msg); e.throttled = true; throw e; }
+    throw new Error(msg);
+  }
+  return data.data;
+}
+function ptLog(line) { const el = document.getElementById('pt-log'); el.textContent += line + '\n'; el.scrollTop = el.scrollHeight; }
+async function ptRun(limit) {
+  if (!shopifyConfigured()) { alertBox('Configura Shopify primero'); return; }
+  const todo = ptData.filter(p => !ptDone.has(p.handle));
+  const items = limit ? todo.slice(0, limit) : todo;
+  if (!items.length) { ptLog('Nada pendiente.'); return; }
+  ptStop = false;
+  ['pt-test-btn','pt-run-btn'].forEach(id => document.getElementById(id).disabled = true);
+  document.getElementById('pt-stop-btn').disabled = false;
+  const BATCH = 20; let ok = 0, ko = 0;
+  for (let i = 0; i < items.length && !ptStop; i += BATCH) {
+    const batch = items.slice(i, i + BATCH);
+    const defs = [], body = [], vars = {};
+    batch.forEach((p, k) => {
+      defs.push(`$h${k}: String!, $f${k}: [MetaobjectFieldInput!]!`);
+      body.push(`m${k}: metaobjectUpsert(handle: {type: "participant", handle: $h${k}}, metaobject: {fields: $f${k}}) { metaobject { handle } userErrors { field message } }`);
+      vars['h'+k] = p.handle; vars['f'+k] = p.fields;
+    });
+    const q = `mutation(${defs.join(', ')}) { ${body.join(' ')} }`;
+    let data, tries = 0;
+    while (true) {
+      try { data = await shopifyGraphQL(q, vars); break; }
+      catch (e) {
+        tries++;
+        if (tries > 5) { ptLog(`❌ Lote ${i/BATCH+1}: ${e.message}`); ko += batch.length; data = null; break; }
+        await sleep(e.throttled ? 4000 : 1500 * tries);
+      }
+    }
+    if (data) batch.forEach((p, k) => {
+      const r = data['m'+k];
+      if (r && r.userErrors && r.userErrors.length) { ko++; ptLog(`❌ ${p.handle}: ${r.userErrors.map(u => (u.field||[]).join('.') + ' ' + u.message).join('; ')}`); }
+      else { ok++; ptDone.add(p.handle); }
+    });
+    document.getElementById('pt-progress').innerHTML = `⏳ ${ok + ko} / ${items.length} · ✅ ${ok} · ❌ ${ko}`;
+    await sleep(1000);
+  }
+  document.getElementById('pt-progress').innerHTML = `${ptStop ? '⏹ Parado' : '🏁 Terminado'} · ✅ ${ok} · ❌ ${ko} · Total subidos en esta sesión: ${ptDone.size} de ${ptData.length}`;
+  ptLog(`Fin: ${ok} OK, ${ko} con error.`);
+  ['pt-test-btn','pt-run-btn'].forEach(id => document.getElementById(id).disabled = false);
+  document.getElementById('pt-stop-btn').disabled = true;
+}
+function alertBox(msg) { document.getElementById('pt-progress').innerHTML = `<div class="error-box">⚠️ ${msg}</div>`; }
 </script>
 </body>
 </html>
