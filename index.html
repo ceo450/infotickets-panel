@@ -1455,7 +1455,7 @@ function mgSplitTitle(title, comp) {
   return [parts[0].trim(), parts[1].trim()];
 }
 const MG_NOT_SOCCER = /\bNFL\b|super bowl/i;
-const MG_WOMEN = /\b(women|womens|woman|femenino|feminino|femenil|frauen|femminile|feminine|ladies|wfc)\b/i;
+const MG_WOMEN = /\b(women|womens|woman|femenino|feminino|femenil|femeni|feminin|feminine|frauen|femminile|ladies|wfc|w f c|liga f)\b/i;
 // index: mapa nombre normalizado → [participantes]
 function mgBuildIndex(parts) {
   const idx = new Map();
@@ -1470,7 +1470,7 @@ function mgFind(idx, name, title) {
   let c = idx.get(mgNorm(name)) || [];
   if (!c.length) return { err: `"${name}": no encontrado` };
   if (c.length > 1) {
-    const women = MG_WOMEN.test(title);
+    const women = MG_WOMEN.test(mgNorm(title));
     const sex = c.filter(p => (p.codigo || '')[3] === (women ? 'F' : 'M'));
     if (sex.length) c = sex;
   }
@@ -1512,10 +1512,13 @@ function mgAnalyzeProduct(prod, idx, todayStr) {
   let L, V;
   if (finalP) { L = { p: finalP }; V = mgFind(idx, 'Por definir', ''); }
   else if (!sides) { r.estado = 'Revisar'; r.motivo = 'el título no se puede partir en local / visitante'; return r; }
-  else { L = mgFind(idx, sides[0], prod.title); V = mgFind(idx, sides[1], prod.title); }
+  else { const ctx = prod.title + ' ' + (prod.comp || ''); L = mgFind(idx, sides[0], ctx); V = mgFind(idx, sides[1], ctx); }
   sides = sides || [finalP.name, 'Por definir'];
   r.local = L.p ? L.p.name : sides[0]; r.visit = V.p ? V.p.name : sides[1];
   if (L.err || V.err) { r.estado = 'Revisar'; r.motivo = [L.err && 'local ' + L.err, V.err && 'visitante ' + V.err].filter(Boolean).join(' | '); return r; }
+  const women = MG_WOMEN.test(mgNorm(prod.title + ' ' + (prod.comp || '')));
+  const wrong = [L.p, V.p].filter(p => !/XX\d$/.test(p.codigo || '') && (p.codigo || '')[3] !== (women ? 'F' : 'M'));
+  if (wrong.length) { r.estado = 'Revisar'; r.motivo = `partido ${women ? 'femenino' : 'masculino'}, pero ${wrong.map(p => p.name + ' (' + p.codigo + ')').join(' y ')} es del otro`; return r; }
   if (L.p.id === V.p.id) { r.estado = 'Revisar'; r.motivo = 'local y visitante son el mismo participante'; return r; }
   r.estado = 'OK';
   r.localGid = L.p.id; r.visitGid = V.p.id;
