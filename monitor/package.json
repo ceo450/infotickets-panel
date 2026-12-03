@@ -1,0 +1,8 @@
+{
+  "name": "infotickets-monitor",
+  "private": true,
+  "type": "module",
+  "description": "Monitor diario de infotickets.com (ver README)",
+  "scripts": { "check": "node check.mjs" },
+  "dependencies": { "playwright": "1.65.2" }
+}
