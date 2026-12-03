@@ -249,6 +249,12 @@
       <button class="btn-secondary" id="mg-csv-btn" onclick="mgCSV()" disabled>📥 CSV del análisis</button>
       <button class="btn-secondary" id="mg-undo-btn" onclick="mgUndo()">↩️ Deshacer última migración</button>
     </div>
+    <div class="tip" style="margin-top:14px">👯 <b>Duplicados</b> (Bloque 3): el mismo partido en varias fichas. Se queda la ficha más antigua y se migra guardando los SKU antiguos de todas; las demás pasan a borrador con una redirección 301 a la que se queda. Los grupos cuyas fichas tienen distinto ID de Ticombo no se tocan: se revisan a mano. Se puede deshacer.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn-secondary" id="mg-dup-btn" onclick="mgDupShow()" disabled>👯 Ver duplicados</button>
+      <button class="btn-primary" id="mg-dup-run-btn" onclick="mgDupRun()" disabled>⬆️ Resolver duplicados</button>
+      <button class="btn-secondary" id="mg-dup-undo-btn" onclick="mgDupUndo()">↩️ Deshacer duplicados</button>
+    </div>
     <div id="mg-progress" style="margin-top:14px;font-size:13px"></div>
     <div id="mg-summary" style="margin-top:10px;font-size:14px"></div>
     <div id="mg-table" style="margin-top:14px"></div>
@@ -1491,7 +1497,7 @@ function mgNewUrl(url, oldSku, newSku) {
 }
 // prod: {id,title,variantId,sku,vg,dt,comp,pa}; devuelve fila de análisis
 function mgAnalyzeProduct(prod, idx, todayStr) {
-  const r = { id: prod.id, title: prod.title, comp: prod.comp || '', oldSku: prod.sku || '', variantId: prod.variantId, vg: prod.vg || '', dt: prod.dt || '' };
+  const r = { id: prod.id, title: prod.title, handle: prod.handle || '', comp: prod.comp || '', oldSku: prod.sku || '', variantId: prod.variantId, vg: prod.vg || '', dt: prod.dt || '' };
   const tc = mgTicomboInfo(prod.vg);
   if (MG_NOT_SOCCER.test(prod.comp || '')) { r.estado = 'Fuera'; r.motivo = 'no es fútbol (NFL)'; return r; }
   let sides = mgSplitTitle(prod.title, prod.comp);
@@ -1585,10 +1591,10 @@ async function mgLoadParticipants() {
 async function mgLoadProducts() {
   const out = []; let after = null;
   do {
-    const d = await mgGQL(`query($a:String){ products(first:50, after:$a, query:"status:active"){ pageInfo{hasNextPage endCursor} nodes{ id title templateSuffix variants(first:2){nodes{id sku}} vg:metafield(namespace:"custom",key:"viagogo_url"){value} dt:metafield(namespace:"my_fields",key:"date_and_time"){value} comp:metafield(namespace:"custom",key:"competicion"){value} pa:metafield(namespace:"event",key:"participants"){value} } } }`, { a: after });
+    const d = await mgGQL(`query($a:String){ products(first:50, after:$a, query:"status:active"){ pageInfo{hasNextPage endCursor} nodes{ id title handle templateSuffix variants(first:2){nodes{id sku}} vg:metafield(namespace:"custom",key:"viagogo_url"){value} dt:metafield(namespace:"my_fields",key:"date_and_time"){value} comp:metafield(namespace:"custom",key:"competicion"){value} pa:metafield(namespace:"event",key:"participants"){value} } } }`, { a: after });
     d.products.nodes.forEach(n => {
       const v = n.variants.nodes;
-      out.push({ id: n.id, title: n.title, tpl: n.templateSuffix, variantId: v[0]?.id, nVariants: v.length, sku: v[0]?.sku || '', vg: n.vg?.value, dt: n.dt?.value, comp: n.comp?.value, pa: n.pa?.value });
+      out.push({ id: n.id, title: n.title, handle: n.handle, tpl: n.templateSuffix, variantId: v[0]?.id, nVariants: v.length, sku: v[0]?.sku || '', vg: n.vg?.value, dt: n.dt?.value, comp: n.comp?.value, pa: n.pa?.value });
     });
     after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
     mgProg(`⏳ Fichas leídas: ${out.length}`);
@@ -1619,7 +1625,7 @@ async function mgAnalyze() {
     document.getElementById('mg-summary').innerHTML =
       `📊 ${prods.length} fichas activas · ${parts.length} participantes<br>⚽ Fichas de fútbol futuras: <b>${futbol}</b> → ✅ OK <b>${c['OK']||0}</b> · ⚠️ Revisar ${c['Revisar']||0} · 👯 Duplicadas ${c['Duplicada']||0} · 📅 Fecha provisional ${c['Fecha provisional']||0} · ✔️ Ya migradas ${c['Ya migrada']||0}<br><span style="color:#6e6e73;font-size:12px">Fuera del análisis (no fútbol o ya jugados): ${c['Fuera']||0}</span>`;
     mgProg('✅ Análisis hecho. No se ha cambiado nada. Pulsa «Elegir lote variado».');
-    ['mg-pick-btn','mg-csv-btn'].forEach(id => document.getElementById(id).disabled = false);
+    ['mg-pick-btn','mg-csv-btn','mg-dup-btn'].forEach(id => document.getElementById(id).disabled = false);
   } catch (e) { mgProg(`<div class="error-box">❌ ${e.message}</div>`); }
   btn.disabled = false;
 }
@@ -1699,6 +1705,99 @@ async function mgUndo() {
     await sleep(800);
   }
   if (!ko) localStorage.removeItem(MG_UNDO_KEY);
+  mgProg(`↩️ Deshecho · ✅ ${ok} · ❌ ${ko}`);
+}
+// ── DUPLICADOS (Bloque 3) ──
+// Mismo partido (misma clave) en varias fichas: se queda la más antigua (ID de
+// producto más bajo), se migra con los SKU antiguos de todas y las demás pasan
+// a borrador con redirección 301 a la que se queda.
+const MG_DUP_UNDO_KEY = 'it_mg_dup_undo';
+let mgDupGroups = [];
+function mgNumId(gid) { return BigInt(String(gid).match(/(\d+)$/)[1]); }
+function mgBuildDupGroups(rows) {
+  const by = {};
+  rows.filter(r => r.estado === 'Duplicada').forEach(r => (by[r.matchKey] = by[r.matchKey] || []).push(r));
+  return Object.values(by).map(a => {
+    a.sort((x, y) => (mgNumId(x.id) < mgNumId(y.id) ? -1 : 1));
+    const pids = [...new Set(a.map(r => r.pid))];
+    const keep = a[0], others = a.slice(1);
+    const oldSkus = [...new Set(a.map(r => r.oldSku).filter(Boolean))];
+    return { key: keep.matchKey, keep, others, oldSkus, ok: pids.length === 1 && !!keep.handle && others.every(o => o.handle) };
+  }).sort((x, y) => x.key < y.key ? -1 : 1);
+}
+function mgDupShow() {
+  mgDupGroups = mgBuildDupGroups(mgRows);
+  const nOk = mgDupGroups.filter(g => g.ok).length;
+  document.getElementById('mg-table').innerHTML = `<p style="font-size:13px;margin-bottom:8px"><b>${mgDupGroups.length}</b> partidos duplicados en <b>${mgDupGroups.reduce((n, g) => n + 1 + g.others.length, 0)}</b> fichas · se resuelven <b>${nOk}</b> · a mano ${mgDupGroups.length - nOk}. Revisa la tabla antes de resolver:</p>
+  <div class="sheet-wrap"><table class="sheet"><thead><tr><th class="sheet-num">#</th><th>Partido</th><th>Se queda (más antigua)</th><th>A borrador + 301</th><th>SKU nuevo</th><th>SKU antiguos guardados</th><th>Estado</th></tr></thead><tbody>${
+    mgDupGroups.map((g, i) => `<tr><td class="sheet-num">${i+1}</td><td>${mgEsc(g.keep.local)} vs ${mgEsc(g.keep.visit)}<br><span style="font-size:11px;color:#6e6e73">${mgEsc(g.key.split('|')[0])}</span></td><td style="font-size:12px">${mgEsc(g.keep.title)}<br><span style="color:#6e6e73">/products/${mgEsc(g.keep.handle)}</span></td><td style="font-size:12px">${g.others.map(o => `${mgEsc(o.title)}<br><span style="color:#6e6e73">/products/${mgEsc(o.handle)}</span>`).join('<br>')}</td><td><b>${mgEsc(g.keep.newSku)}</b></td><td style="font-size:12px">${mgEsc(g.oldSkus.join(', '))}</td><td>${g.ok ? '✅' : '⚠️ distinto ID de Ticombo: a mano'}</td></tr>`).join('')
+  }</tbody></table></div>`;
+  document.getElementById('mg-dup-run-btn').disabled = !nOk;
+}
+async function mgDupRun() {
+  const groups = mgDupGroups.filter(g => g.ok);
+  if (!groups.length || !mgTicomboGid) return;
+  if (!confirm(`¿Resolver ${groups.length} partidos duplicados? Se migra la ficha más antigua de cada uno y las otras ${groups.reduce((n, g) => n + g.others.length, 0)} pasan a borrador con redirección 301.`)) return;
+  mgStop = false;
+  ['mg-dup-run-btn','mg-run-btn','mg-analyze-btn'].forEach(id => document.getElementById(id).disabled = true);
+  document.getElementById('mg-stop-btn').disabled = false;
+  const undo = { fecha: new Date().toISOString(), grupos: [] };
+  let ok = 0, ko = 0;
+  for (const g of groups) {
+    if (mgStop) break;
+    const k = g.keep, u = { keep: { id: k.id, variantId: k.variantId, oldSku: k.oldSku, title: k.title }, others: [] };
+    try {
+      // 1) ficha que se queda: campos nuevos con todos los SKU antiguos + SKU nuevo
+      const mf = mgMetafields(k, mgTicomboGid).map(m => m.key === 'sku_antiguo' ? { ...m, value: JSON.stringify(g.oldSkus) } : m);
+      const d1 = await mgGQL(`mutation($mf: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $mf) { userErrors { field message } } }`, { mf });
+      if ((d1.metafieldsSet.userErrors || []).length) throw new Error('campos: ' + d1.metafieldsSet.userErrors.map(e => e.message).join('; '));
+      undo.grupos.push(u); localStorage.setItem(MG_DUP_UNDO_KEY, JSON.stringify(undo));
+      const d2 = await mgGQL(`mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { field message } } }`, { p: k.id, v: [{ id: k.variantId, inventoryItem: { sku: k.newSku } }] });
+      if ((d2.productVariantsBulkUpdate.userErrors || []).length) throw new Error('SKU: ' + d2.productVariantsBulkUpdate.userErrors.map(e => e.message).join('; '));
+      // 2) las demás: redirección 301 y borrador
+      for (const o of g.others) {
+        const uo = { id: o.id, title: o.title, redirectId: null }; u.others.push(uo);
+        const d3 = await mgGQL(`mutation($r: UrlRedirectInput!) { urlRedirectCreate(urlRedirect: $r) { urlRedirect { id } userErrors { field message } } }`, { r: { path: `/products/${o.handle}`, target: `/products/${k.handle}` } });
+        if ((d3.urlRedirectCreate.userErrors || []).length) throw new Error(`redirección de ${o.handle}: ` + d3.urlRedirectCreate.userErrors.map(e => e.message).join('; '));
+        uo.redirectId = d3.urlRedirectCreate.urlRedirect.id;
+        localStorage.setItem(MG_DUP_UNDO_KEY, JSON.stringify(undo));
+        const d4 = await mgGQL(`mutation($p: ProductUpdateInput!) { productUpdate(product: $p) { userErrors { field message } } }`, { p: { id: o.id, status: 'DRAFT' } });
+        if ((d4.productUpdate.userErrors || []).length) throw new Error(`borrador de ${o.title}: ` + d4.productUpdate.userErrors.map(e => e.message).join('; '));
+        uo.drafted = true;
+        localStorage.setItem(MG_DUP_UNDO_KEY, JSON.stringify(undo));
+      }
+      ok++; k.estado = 'Migrada'; g.others.forEach(o => o.estado = 'Borrador');
+      mgLog(`✅ ${k.title} → ${k.newSku} · ${g.others.length} a borrador con 301`);
+    } catch (e) { ko++; mgLog(`❌ ${k.title}: ${e.message}`); }
+    mgProg(`⏳ ${ok + ko} / ${groups.length} · ✅ ${ok} · ❌ ${ko}`);
+    await sleep(600);
+  }
+  mgProg(`${mgStop ? '⏹ Parado' : '🏁 Terminado'} · ✅ ${ok} · ❌ ${ko}. Si algo no cuadra, «Deshacer duplicados» lo devuelve todo como estaba.`);
+  document.getElementById('mg-stop-btn').disabled = true;
+  ['mg-analyze-btn'].forEach(id => document.getElementById(id).disabled = false);
+}
+async function mgDupUndo() {
+  let u; try { u = JSON.parse(localStorage.getItem(MG_DUP_UNDO_KEY) || 'null'); } catch (e) {}
+  if (!u || !u.grupos?.length) { mgProg('No hay ningún paso de duplicados que deshacer en este navegador.'); return; }
+  if (!confirm(`¿Deshacer los duplicados del ${u.fecha.slice(0,16).replace('T',' ')} (${u.grupos.length} partidos)? Vuelve el SKU antiguo, borra los campos nuevos, reactiva las fichas en borrador y quita las redirecciones.`)) return;
+  let ok = 0, ko = 0;
+  for (const g of u.grupos) {
+    try {
+      const k = g.keep;
+      const d = await mgGQL(`mutation($del: [MetafieldIdentifierInput!]!, $p: ID!, $v: [ProductVariantsBulkInput!]!) { del: metafieldsDelete(metafields: $del) { userErrors { message } } s: productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { message } } }`,
+        { del: MG_KEYS.map(([ns, key]) => ({ ownerId: k.id, namespace: ns, key })), p: k.id, v: [{ id: k.variantId, inventoryItem: { sku: k.oldSku } }] });
+      const errs = [...(d.del.userErrors || []), ...(d.s.userErrors || [])];
+      for (const o of g.others) {
+        if (o.drafted) { const a = await mgGQL(`mutation($p: ProductUpdateInput!) { productUpdate(product: $p) { userErrors { message } } }`, { p: { id: o.id, status: 'ACTIVE' } }); errs.push(...(a.productUpdate.userErrors || [])); }
+        if (o.redirectId) { const b = await mgGQL(`mutation($id: ID!) { urlRedirectDelete(id: $id) { userErrors { message } } }`, { id: o.redirectId }); errs.push(...(b.urlRedirectDelete.userErrors || [])); }
+      }
+      if (errs.length) throw new Error(errs.map(e => e.message).join('; '));
+      ok++; mgLog(`↩️ ${k.title} → ${k.oldSku}`);
+    } catch (e) { ko++; mgLog(`❌ ${g.keep.title}: ${e.message}`); }
+    mgProg(`⏳ Deshaciendo ${ok + ko} / ${u.grupos.length}`);
+    await sleep(600);
+  }
+  if (!ko) localStorage.removeItem(MG_DUP_UNDO_KEY);
   mgProg(`↩️ Deshecho · ✅ ${ok} · ❌ ${ko}`);
 }
 function mgCSV() {
