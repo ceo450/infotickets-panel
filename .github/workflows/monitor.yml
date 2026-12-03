@@ -1,0 +1,71 @@
+name: Monitor web diario
+
+on:
+  schedule:
+    # 6:00 UTC = 7:00 en Madrid en invierno (8:00 en horario de verano).
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'normal = revisión diaria · prueba_fallo = fuerza un aviso de prueba · semanal = envía también el resumen'
+        type: choice
+        default: normal
+        options: [normal, prueba_fallo, semanal]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitor-web
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: monitor
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencias
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Recuperar los avisos acumulados de la semana
+        uses: actions/cache/restore@v4
+        with:
+          path: monitor/state
+          key: avisos-semana-${{ github.run_id }}
+          restore-keys: avisos-semana-
+
+      - name: Revisar la web
+        run: node check.mjs
+        env:
+          MODO: ${{ inputs.modo || 'normal' }}
+          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+          SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      - name: Guardar los avisos acumulados
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: monitor/state
+          key: avisos-semana-${{ github.run_id }}
+
+      - name: Guardar las capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: monitor/capturas
+          if-no-files-found: ignore
+          retention-days: 14
