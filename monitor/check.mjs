@@ -177,7 +177,7 @@ async function skusDeShopify(ctx, handle) {
   return { skus, antiguos, sinImagen };
 }
 
-async function chkFicha(ctx, idioma, handle, dispositivo) {
+async function chkFicha(ctx, idioma, handle, dispositivo, esFija = false) {
   const { page, resp, error } = await abrir(ctx, `${C.BASE}${idioma.prefijo}/products/${handle}`);
   const e = errorCarga(resp, error);
   if (e) return { p: e, page };
@@ -187,7 +187,12 @@ async function chkFicha(ctx, idioma, handle, dispositivo) {
   const enlaces = page.locator('a[href*="prf.hn"], a[href*="sjv.io"]');
   const n = await enlaces.count();
   if (n === 0) {
-    p.push({ nivel: 'critico', msg: 'No hay ningún enlace de afiliado (prf.hn / sjv.io)' });
+    // Sin proveedor activo, la ficha muestra a propósito el formulario "Avísame".
+    if ((await page.locator('#avisame-form').count()) > 0) {
+      if (esFija) p.push({ nivel: 'aviso', msg: 'Ficha fija sin proveedor activo: muestra "Avísame" en lugar del botón de compra. Si no es a propósito, cambiarla en config.mjs.' });
+      return { p, page };
+    }
+    p.push({ nivel: 'critico', msg: 'No hay ningún enlace de afiliado (prf.hn / sjv.io) ni el formulario "Avísame"' });
     return { p, page };
   }
   const hrefs = await enlaces.evaluateAll((els) => els.map((a) => a.getAttribute('href')));
@@ -272,9 +277,9 @@ function listaFichas() {
   for (const idioma of C.IDIOMAS) {
     const pre = C.BASE + idioma.prefijo;
     [...C.FICHAS_FIJAS, ...azar].forEach((h, i) => {
-      L.push({ id: `ficha-${h}-${idioma.codigo}`, tipo: i < C.FICHAS_FIJAS.length ? 'Ficha fija' : 'Ficha al azar', url: `${pre}/products/${h}`, idioma, dispositivo: 'escritorio', fn: (ctx) => chkFicha(ctx, idioma, h, 'escritorio') });
+      L.push({ id: `ficha-${h}-${idioma.codigo}`, tipo: i < C.FICHAS_FIJAS.length ? 'Ficha fija' : 'Ficha al azar', url: `${pre}/products/${h}`, idioma, dispositivo: 'escritorio', fn: (ctx) => chkFicha(ctx, idioma, h, 'escritorio', i < C.FICHAS_FIJAS.length) });
       if (i === 0)
-        L.push({ id: `ficha-${h}-${idioma.codigo}-movil`, tipo: 'Ficha fija', url: `${pre}/products/${h}`, idioma, dispositivo: 'movil', fn: (ctx) => chkFicha(ctx, idioma, h, 'movil') });
+        L.push({ id: `ficha-${h}-${idioma.codigo}-movil`, tipo: 'Ficha fija', url: `${pre}/products/${h}`, idioma, dispositivo: 'movil', fn: (ctx) => chkFicha(ctx, idioma, h, 'movil', true) });
     });
   }
   return L;
