@@ -72,7 +72,8 @@ async function comunes(page, idioma) {
   if (!lang.toLowerCase().startsWith(idioma.codigo))
     p.push({ nivel: 'critico', msg: `La página no está en ${idioma.nombre} (html lang="${lang}")` });
   const html = await page.content();
-  if (html.includes('Liquid error')) p.push({ nivel: 'aviso', msg: 'La página muestra un "Liquid error"' });
+  const errores = [...new Set(html.match(/Liquid error[^<"]{0,100}/g) || [])];
+  if (errores.length) p.push({ nivel: 'aviso', msg: `La página tiene ${errores.length === 1 ? 'un error' : 'errores'} de Liquid: ${errores.slice(0, 3).join(' · ')}` });
   if (html.includes('template-password') || page.url().includes('/password'))
     p.push({ nivel: 'critico', msg: 'Aparece la página de contraseña: la tienda no está abierta al público' });
   return p;
@@ -366,7 +367,7 @@ for (const x of avisos) {
 
 // Aviso inmediato.
 if (criticos.length) {
-  const conCaptura = criticos.find((x) => x.captura && fs.existsSync(x.captura));
+  const conCaptura = criticos.find((x) => x.captura && fs.existsSync(x.captura))?.captura;
   await enviar({
     tipo: 'alerta',
     asunto: `[Infotickets] ${criticos.length} ${criticos.length === 1 ? 'fallo crítico' : 'fallos críticos'} en la web`,
