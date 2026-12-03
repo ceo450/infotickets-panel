@@ -1747,28 +1747,35 @@ async function mgDupRun() {
     if (mgStop) break;
     const k = g.keep, u = { keep: { id: k.id, variantId: k.variantId, oldSku: k.oldSku, title: k.title }, others: [] };
     try {
-      // 1) ficha que se queda: campos nuevos con todos los SKU antiguos + SKU nuevo
-      const mf = mgMetafields(k, mgTicomboGid).map(m => m.key === 'sku_antiguo' ? { ...m, value: JSON.stringify(g.oldSkus) } : m);
-      const d1 = await mgGQL(`mutation($mf: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $mf) { userErrors { field message } } }`, { mf });
-      if ((d1.metafieldsSet.userErrors || []).length) throw new Error('campos: ' + d1.metafieldsSet.userErrors.map(e => e.message).join('; '));
-      undo.grupos.push(u); localStorage.setItem(MG_DUP_UNDO_KEY, JSON.stringify(undo));
-      const d2 = await mgGQL(`mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { field message } } }`, { p: k.id, v: [{ id: k.variantId, inventoryItem: { sku: k.newSku } }] });
-      if ((d2.productVariantsBulkUpdate.userErrors || []).length) throw new Error('SKU: ' + d2.productVariantsBulkUpdate.userErrors.map(e => e.message).join('; '));
-      // 2) las demás: redirección 301 y borrador
+      // 1) redirecciones 301 primero: mientras la ficha siga activa no hacen nada,
+      //    y si falta el permiso no se ha cambiado aún ninguna ficha
+      undo.grupos.push(u);
       for (const o of g.others) {
         const uo = { id: o.id, title: o.title, redirectId: null }; u.others.push(uo);
         const d3 = await mgGQL(`mutation($r: UrlRedirectInput!) { urlRedirectCreate(urlRedirect: $r) { urlRedirect { id } userErrors { field message } } }`, { r: { path: `/products/${o.handle}`, target: `/products/${k.handle}` } });
         if ((d3.urlRedirectCreate.userErrors || []).length) throw new Error(`redirección de ${o.handle}: ` + d3.urlRedirectCreate.userErrors.map(e => e.message).join('; '));
         uo.redirectId = d3.urlRedirectCreate.urlRedirect.id;
         localStorage.setItem(MG_DUP_UNDO_KEY, JSON.stringify(undo));
-        const d4 = await mgGQL(`mutation($p: ProductUpdateInput!) { productUpdate(product: $p) { userErrors { field message } } }`, { p: { id: o.id, status: 'DRAFT' } });
-        if ((d4.productUpdate.userErrors || []).length) throw new Error(`borrador de ${o.title}: ` + d4.productUpdate.userErrors.map(e => e.message).join('; '));
+      }
+      // 2) ficha que se queda: campos nuevos con todos los SKU antiguos + SKU nuevo
+      const mf = mgMetafields(k, mgTicomboGid).map(m => m.key === 'sku_antiguo' ? { ...m, value: JSON.stringify(g.oldSkus) } : m);
+      const d1 = await mgGQL(`mutation($mf: [MetafieldsSetInput!]!) { metafieldsSet(metafields: $mf) { userErrors { field message } } }`, { mf });
+      if ((d1.metafieldsSet.userErrors || []).length) throw new Error('campos: ' + d1.metafieldsSet.userErrors.map(e => e.message).join('; '));
+      const d2 = await mgGQL(`mutation($p: ID!, $v: [ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId: $p, variants: $v) { userErrors { field message } } }`, { p: k.id, v: [{ id: k.variantId, inventoryItem: { sku: k.newSku } }] });
+      if ((d2.productVariantsBulkUpdate.userErrors || []).length) throw new Error('SKU: ' + d2.productVariantsBulkUpdate.userErrors.map(e => e.message).join('; '));
+      // 3) las demás, a borrador
+      for (const uo of u.others) {
+        const d4 = await mgGQL(`mutation($p: ProductUpdateInput!) { productUpdate(product: $p) { userErrors { field message } } }`, { p: { id: uo.id, status: 'DRAFT' } });
+        if ((d4.productUpdate.userErrors || []).length) throw new Error(`borrador de ${uo.title}: ` + d4.productUpdate.userErrors.map(e => e.message).join('; '));
         uo.drafted = true;
         localStorage.setItem(MG_DUP_UNDO_KEY, JSON.stringify(undo));
       }
       ok++; k.estado = 'Migrada'; g.others.forEach(o => o.estado = 'Borrador');
       mgLog(`✅ ${k.title} → ${k.newSku} · ${g.others.length} a borrador con 301`);
-    } catch (e) { ko++; mgLog(`❌ ${k.title}: ${e.message}`); }
+    } catch (e) {
+      ko++; mgLog(`❌ ${k.title}: ${e.message}`);
+      if (/access|denied|scope|permis|unauthori/i.test(e.message)) { mgStop = true; mgLog('⛔ Parado: falta un permiso en la app del panel (redirecciones: write_online_store_navigation).'); }
+    }
     mgProg(`⏳ ${ok + ko} / ${groups.length} · ✅ ${ok} · ❌ ${ko}`);
     await sleep(600);
   }
