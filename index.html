@@ -268,6 +268,8 @@
   <div class="card">
     <p class="card-title">🔗 Conexión con Shopify <span class="config-saved" id="shopify-connect-status"></span></p>
     <div id="shopify-auth-area"></div>
+    <div style="margin-top:12px"><button class="btn-secondary" onclick="checkScopes()">🔑 Ver permisos de la app</button></div>
+    <div id="scopes-result" style="margin-top:10px;font-size:13px"></div>
   </div>
   <div class="card">
     <p class="card-title">⚙️ Configuración Ticombo <span class="config-saved" id="config-saved">● Guardado</span></p>
@@ -1806,6 +1808,20 @@ async function mgDupUndo() {
   }
   if (!ko) localStorage.removeItem(MG_DUP_UNDO_KEY);
   mgProg(`↩️ Deshecho · ✅ ${ok} · ❌ ${ko}`);
+}
+// Permisos que tiene de verdad la clave que usa el panel (pide una clave nueva)
+const NEEDED_SCOPES = ['read_products','write_products','read_metaobjects','write_metaobjects','read_metaobject_definitions','read_online_store_navigation','write_online_store_navigation'];
+async function checkScopes() {
+  const out = document.getElementById('scopes-result');
+  out.textContent = '⏳ Pidiendo una clave nueva a Shopify…';
+  try {
+    shopifyToken = null; shopifyTokenExpiry = 0;
+    const d = await shopifyGraphQL(`{ currentAppInstallation { accessScopes { handle } } }`);
+    const have = d.currentAppInstallation.accessScopes.map(x => x.handle);
+    const has = h => have.includes(h) || (h.startsWith('read_') && have.includes('write_' + h.slice(5)));
+    out.innerHTML = NEEDED_SCOPES.map(h => `${has(h) ? '✅' : '❌'} ${h}`).join('<br>') +
+      `<br><span style="color:#6e6e73">Todos los permisos de la clave: ${have.join(', ')}</span>`;
+  } catch (e) { out.innerHTML = `<div class="error-box">❌ ${mgEsc(e.message)}</div>`; }
 }
 function mgCSV() {
   const cols = ['estado','motivo','title','comp','local','visit','oldSku','newSku','pid','matchKey','id'];
