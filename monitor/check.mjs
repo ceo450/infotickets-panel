@@ -205,7 +205,7 @@ async function chkFicha(ctx, idioma, handle, dispositivo, esFija = false) {
   if (!skuRevisado.has(handle)) {
     skuRevisado.add(handle);
     const { skus, antiguos, sinImagen } = await skusDeShopify(ctx, handle);
-    for (const t of etiquetas.filter(Boolean)) {
+    for (const t of C.COMPROBAR_SKU ? etiquetas.filter(Boolean) : []) {
       if (skus.includes(t) || (antiguos && antiguos.includes(t))) continue;
       if (antiguos === null)
         p.push({ nivel: 'aviso', msg: `El enlace lleva el SKU ${t}, distinto del de la variante (${skus.join(', ')}). Sin clave de Shopify no se puede mirar el SKU antiguo.` });
