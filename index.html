@@ -270,6 +270,7 @@
     <p class="card-title">✅ Fichas nuevas pendientes de aprobar</p>
     <div class="tip">La sincronización de proveedores (GitHub Actions, modo «escribir») crea las fichas nuevas en <b>borrador</b> con la etiqueta <b>pendiente-aprobacion</b>. Aquí las revisas.<br>
     <b>Aprobar</b>: la ficha pasa a activa y se publica en la tienda online, con la plantilla de siempre y el botón al proveedor (hasta el lanzamiento).<br>
+    <b>Añadir a colección</b>: escribe parte del nombre (p. ej. la liga), elige de la lista y pulsa ＋. Se añade al momento, aunque la ficha aún no esté aprobada.<br>
     <b>Rechazar</b>: la ficha se archiva con la etiqueta <b>rechazada</b> y la sincronización no la vuelve a proponer. Se puede recuperar desde el admin de Shopify quitándole la etiqueta.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn-secondary" id="ap-load-btn" onclick="apLoad()">🔄 Cargar pendientes</button>
@@ -277,6 +278,7 @@
       <button class="btn-secondary" id="ap-ko-btn" onclick="apApply('rechazar')" disabled>🚫 Rechazar seleccionadas</button>
     </div>
     <div id="ap-progress" style="margin-top:14px;font-size:13px"></div>
+    <datalist id="ap-cols"></datalist>
     <div id="ap-table" style="margin-top:14px"></div>
     <div id="ap-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:260px;overflow:auto;white-space:pre-wrap"></div>
   </div>
@@ -1860,17 +1862,46 @@ async function apLoad() {
     } while (after);
     apRows = out;
     apRender();
+    if (out.length) apLoadCols().catch(e => apLog('⚠️ No se pudo cargar la lista de colecciones: ' + e.message));
     prog.textContent = out.length ? `${out.length} fichas pendientes de aprobar.` : 'No hay fichas pendientes. ✨';
   } catch (e) { prog.innerHTML = `<div class="error-box">❌ ${mgEsc(e.message)}</div>`; }
+}
+// Todas las colecciones (para añadir la ficha a la de la liga u otras). Se cargan una vez.
+let apCols = null;
+async function apLoadCols() {
+  if (apCols) return apCols;
+  const out = []; let after = null;
+  do {
+    const d = await mgGQL(`query($a:String){ collections(first:250, after:$a, sortKey:TITLE){ pageInfo{hasNextPage endCursor} nodes{ id title } } }`, { a: after });
+    d.collections.nodes.forEach(c => { if (!/do not delete/i.test(c.title)) out.push(c); });
+    after = d.collections.pageInfo.hasNextPage ? d.collections.pageInfo.endCursor : null;
+  } while (after);
+  apCols = out;
+  document.getElementById('ap-cols').innerHTML = out.map(c => `<option value="${mgEsc(c.title)}">`).join('');
+  return out;
+}
+async function apAddCol(i) {
+  const r = apRows[i], inp = document.getElementById('ap-col-' + i);
+  const c = (apCols || []).find(x => x.title === inp.value.trim());
+  if (!c) { apLog(`⚠️ Elige una colección de la lista (escribe y selecciona): "${inp.value}"`); return; }
+  try {
+    const d = await mgGQL(`mutation($p:ProductUpdateInput!){ productUpdate(product:$p){ product{ collections(first:10){ nodes{ title } } } userErrors{ field message } } }`, { p: { id: r.id, collectionsToJoin: [c.id] } });
+    const e = d.productUpdate.userErrors || [];
+    if (e.length) throw new Error(e.map(x => x.message).join('; '));
+    r.colecciones = d.productUpdate.product.collections.nodes.map(x => x.title).filter(t => !/do not delete/i.test(t)).join(', ');
+    apLog(`📁 ${r.title} → ${c.title}`);
+    apRender();
+  } catch (e) { apLog(`❌ ${r.title}: ${e.message}`); }
 }
 function apRender() {
   const store = cleanField('shop-store').replace('.myshopify.com', '');
   document.getElementById('ap-table').innerHTML = !apRows.length ? '' :
-    `<table class="sheet"><tr><th><input type="checkbox" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th>Ficha</th><th>Fecha</th><th>Precio desde</th><th>Colecciones</th><th>Ver</th></tr>` +
+    `<table class="sheet"><tr><th><input type="checkbox" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th>Ficha</th><th>Fecha</th><th>Precio desde</th><th>Colecciones</th><th>Añadir a colección</th><th>Ver</th></tr>` +
     apRows.map((r, i) => `<tr><td><input type="checkbox" class="ap-chk" data-i="${i}" onchange="apButtons()"></td>
       <td><b>${mgEsc(r.title)}</b><br><span style="font-size:11px;color:#6e6e73">${mgEsc(r.sku)}</span></td>
       <td>${mgEsc(r.fecha)}${r.horaPorConfirmar ? '<br><span style="font-size:11px;color:#b45309">hora por confirmar</span>' : ''}</td>
-      <td>${mgEsc(r.precios) || '—'}</td><td style="font-size:12px">${mgEsc(r.colecciones) || '<span style="color:#b45309">ninguna</span>'}</td>
+      <td>${mgEsc(r.precios) || '—'}</td><td style="font-size:12px;white-space:normal;max-width:260px">${mgEsc(r.colecciones) || '<span style="color:#b45309">ninguna</span>'}</td>
+      <td><input list="ap-cols" id="ap-col-${i}" placeholder="Escribe: Liga, Copa…" style="width:190px;font-size:12px"> <button class="btn-secondary" style="padding:4px 10px;font-size:12px" onclick="apAddCol(${i})">＋</button></td>
       <td style="font-size:12px"><a href="https://admin.shopify.com/store/${mgEsc(store)}/products/${apNum(r.id)}" target="_blank">Admin</a>${r.preview ? ` · <a href="${mgEsc(r.preview)}" target="_blank">Vista previa</a>` : ''}${r.url ? ` · <a href="${mgEsc(r.url)}" target="_blank">Proveedor</a>` : ''}</td></tr>`).join('') + '</table>';
   apButtons();
 }
