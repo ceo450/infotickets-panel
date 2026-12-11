@@ -1885,7 +1885,7 @@ async function apApply(accion) {
   if (!confirm(txt)) return;
   ['ap-ok-btn','ap-ko-btn','ap-load-btn'].forEach(id => document.getElementById(id).disabled = true);
   const token = await getShopifyToken(), store = cleanField('shop-store');
-  let ok = 0, ko = 0;
+  let ok = 0, ko = 0; const hechas = new Set();
   for (const r of sel) {
     const tags = r.tags.filter(t => t !== AP_TAG);
     const body = accion === 'aprobar'
@@ -1895,13 +1895,15 @@ async function apApply(accion) {
       const url = `${PROXY}/?url=${encodeURIComponent(`https://${store}/admin/api/2024-01/products/${apNum(r.id)}.json`)}&shopify_token=${encodeURIComponent(token)}`;
       const res = await shopifyFetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (!res.ok) throw new Error(await res.text());
-      ok++; apLog(`${accion === 'aprobar' ? '✅ Aprobada' : '🚫 Rechazada'}: ${r.title}`);
+      ok++; hechas.add(r.id); apLog(`${accion === 'aprobar' ? '✅ Aprobada' : '🚫 Rechazada'}: ${r.title}`);
     } catch (e) { ko++; apLog(`❌ ${r.title}: ${e.message}`); }
     await sleep(400);
   }
-  document.getElementById('ap-progress').textContent = `🏁 ${ok} hechas · ${ko} errores. Recargando…`;
+  // El buscador de Shopify tarda unos segundos en enterarse: se quitan de la lista aquí, sin recargar.
+  apRows = apRows.filter(r => !hechas.has(r.id));
+  apRender();
+  document.getElementById('ap-progress').textContent = `🏁 ${ok} hechas · ${ko} errores · quedan ${apRows.length} pendientes.`;
   document.getElementById('ap-load-btn').disabled = false;
-  await apLoad();
 }
 const NEEDED_SCOPES = ['read_products','write_products','read_metaobjects','write_metaobjects','read_metaobject_definitions','read_online_store_navigation','write_online_store_navigation'];
 async function checkScopes() {
