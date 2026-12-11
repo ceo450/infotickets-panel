@@ -183,8 +183,12 @@ export function plan(events, { supplier, products, participants, today, ventana 
     // 5) No hay ficha: ¿se crea?
     const sku = ev.date.replace(/-/g, '') + L.p.codigo + V.p.codigo;
     const propuesta = { sku, matchKey: key, title: `${L.p.name} vs ${V.p.name}`, url: trackUrl(ev.url, supplier, sku), colecciones: [L.p.coleccion, V.p.coleccion].filter(Boolean) };
-    if (L.p.coleccion || V.p.coleccion) add('crear', ev, { ...equipos, propuesta });
-    else add('candidato', ev, { ...equipos, propuesta, motivo: 'ninguno de los dos equipos tiene colección' });
+    // Regla (11 dic): al menos un equipo con colección, o un evento (tipo Final / Evento, p. ej. una despedida);
+    // y la fecha confirmada por el proveedor. Si no, candidato.
+    const evento = isFinalOrTbd(L.p) && L.p.codigo !== 'TBDMAXX1';
+    if (!(L.p.coleccion || V.p.coleccion || evento)) add('candidato', ev, { ...equipos, propuesta, motivo: 'ninguno de los dos equipos tiene colección' });
+    else if (ev.porConfirmar) add('candidato', ev, { ...equipos, propuesta, motivo: `fecha por confirmar en ${supplier.name}: se creará cuando la confirmen` });
+    else add('crear', ev, { ...equipos, propuesta });
   }
 
   // 6) Fichas con el proveedor activo cuyo evento ya no está en el catálogo

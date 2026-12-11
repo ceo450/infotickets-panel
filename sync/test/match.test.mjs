@@ -92,3 +92,16 @@ test('sin fecha y sin ficha → revisar', () => {
   const r = plan([{ id: 'N', category: 'football', home: 'Remo', away: 'Chapecoense', date: '', fechaError: 'x', price: 1, url: '' }], { supplier, products, participants, today: '2026-11-30', catalogoCompleto: false });
   assert.equal(r[0].accion, 'revisar');
 });
+
+test('fecha por confirmar → candidato hasta que la confirmen', () => {
+  const base = { id: 'Z', category: 'football', home: 'Palmeiras', away: 'Corinthians', date: '2027-01-31', price: 100, url: 'https://x.io/c/1?prodsku=Z' };
+  const r1 = plan([{ ...base, porConfirmar: true }], { supplier, products, participants, today: '2026-11-30', catalogoCompleto: false });
+  assert.equal(r1[0].accion, 'candidato'); assert.match(r1[0].motivo, /por confirmar/);
+  const r2 = plan([base], { supplier, products, participants, today: '2026-11-30', catalogoCompleto: false });
+  assert.equal(r2[0].accion, 'crear');
+});
+test('evento (Final / Evento) contra "Por definir" sin colección → crear', () => {
+  const parts = [...participants, { id: 'E1', name: 'Despedida de Tévez', codigo: 'TEVMAXX1', alias: ['La Despedida de Tévez'], coleccion: null }, { id: 'E2', name: 'Por definir', codigo: 'TBDMAXX1', alias: ['To Be Defined'], coleccion: null }];
+  const r = plan([{ id: 'T', category: 'football', home: 'La Despedida de Tévez', away: 'To Be Defined', date: '2026-12-20', price: 197, url: 'https://x.io/c/1?prodsku=T' }], { supplier, products, participants: parts, today: '2026-11-30', catalogoCompleto: false });
+  assert.equal(r[0].accion, 'crear'); assert.equal(r[0].propuesta.sku, '20261220TEVMAXX1TBDMAXX1');
+});
