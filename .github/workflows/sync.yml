@@ -34,13 +34,13 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Instalar dependencias
         run: npm install --no-audit --no-fund
 
       - name: Pruebas del núcleo
-        run: npm test
+        run: npm test || (echo "## ❌ Fallan las pruebas del núcleo (ver el paso 'Pruebas del núcleo')" >> $GITHUB_STEP_SUMMARY; exit 1)
 
       - name: Sincronizar (modo prueba)
         run: node run.mjs --proveedor ${{ inputs.proveedor }} ${{ inputs.diagnostico && '--diagnostico' || '' }}

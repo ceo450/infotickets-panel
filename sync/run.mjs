@@ -142,4 +142,8 @@ function escribirInforme(meta, rows) {
   const meta = { proveedor: supplier.name, origen: cat.origen, eventos: events.length, futbol: futbol.length, fichas: products.length, participantes: participants.length, cambio: fx.rate ? `${fx.rate} (${fx.fuente})` : fx.fuente, hoy, ventana: VENTANA_DIAS, avisos, generado: new Date().toISOString() };
   const { md } = escribirInforme(meta, rows);
   console.log(md);
-})().catch(e => { console.error('❌ ' + e.message); process.exit(1); });
+})().catch(e => {
+  console.error('❌ ' + e.message);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## ❌ Error en la sincronización\n\n${e.message}\n`);
+  process.exit(1);
+});
