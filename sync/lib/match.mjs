@@ -119,7 +119,7 @@ export function plan(events, { supplier, products, participants, today, ventana 
     if (ev.date < today) { add('fuera', ev, { motivo: 'partido ya jugado' }); continue; }
 
     // 1) El ID del evento ya está guardado en una ficha
-    const hit = byEventId.get(String(ev.id)) || [];
+    const hit = [...new Set([ev.id, ...(ev.altIds || [])].flatMap(id => byEventId.get(String(id)) || []))];
     if (hit.length > 1) { add('revisar', ev, { motivo: `el mismo evento está en ${hit.length} fichas`, fichas: hit.map(ficha) }); continue; }
     if (hit.length === 1) {
       const pr = hit[0];
@@ -150,7 +150,7 @@ export function plan(events, { supplier, products, participants, today, ventana 
     if (same.length > 1) { add('revisar', ev, { ...equipos, motivo: `hay ${same.length} fichas con la clave ${key}`, fichas: same.map(ficha) }); continue; }
     if (same.length === 1) {
       const pr = same[0];
-      if (pr.suppliers[kId] && pr.suppliers[kId] !== String(ev.id)) {
+      if (pr.suppliers[kId] && ![ev.id, ...(ev.altIds || [])].map(String).includes(pr.suppliers[kId])) {
         add('revisar', ev, { ...equipos, ficha: ficha(pr), motivo: `la ficha ya tiene otro evento de ${supplier.name} (ID ${pr.suppliers[kId]}): ¿evento repetido en el proveedor?` });
         continue;
       }
@@ -187,7 +187,7 @@ export function plan(events, { supplier, products, participants, today, ventana 
 
   // 6) Fichas con el proveedor activo cuyo evento ya no está en el catálogo
   if (catalogoCompleto) {
-    const ids = new Set(events.map(e => String(e.id)));
+    const ids = new Set(events.flatMap(e => [e.id, ...(e.altIds || [])].map(String)));
     for (const pr of live) {
       const id = pr.suppliers[kId];
       if (!id || ids.has(id) || !isActive(pr)) continue;

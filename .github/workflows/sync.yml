@@ -48,7 +48,9 @@ jobs:
           SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
           SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
           SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
-          FTA_CATALOG_URL: ${{ secrets.FTA_CATALOG_URL }}
+          IMPACT_ACCOUNT_SID: ${{ secrets.IMPACT_ACCOUNT_SID }}
+          IMPACT_AUTH_TOKEN: ${{ secrets.IMPACT_AUTH_TOKEN }}
+          IMPACT_CATALOGS: ${{ vars.IMPACT_CATALOGS }}
 
       - name: Guardar el informe
         if: always()

@@ -61,3 +61,16 @@ test('lee el XML real de Football Tickets Argentina (formato CUSTOM)', () => {
   assert.equal(ev[2].time, null); // "TBC"
   assert.equal(ev[0].price, 233.06);
 });
+
+test('mismo partido en dos catálogos: se queda el más barato y guarda el otro ID', () => {
+  const base = { category: 'football', home: 'Boca Juniors', away: 'Palmeiras', date: '2027-02-17', currency: 'EUR' };
+  const m = fta.mergeDuplicates([{ ...base, id: 'A', price: 400 }, { ...base, id: 'B', price: 350 }]);
+  assert.equal(m.length, 1); assert.equal(m[0].id, 'B'); assert.deepEqual(m[0].altIds, ['A']);
+});
+test('ficha con el ID del catálogo caro: se actualiza al barato, no va a revisar', () => {
+  const ev = [{ id: 'B', altIds: ['999'], category: 'football', home: 'Santos', away: 'Vasco da Gama', date: '2026-12-27', price: 35, url: 'https://x.io/c/1?prodsku=B' }];
+  const r = plan(ev, { supplier, products, participants, today: '2026-11-30', catalogoCompleto: false });
+  assert.equal(r[0].accion, 'actualizar');
+  assert.ok(r[0].cambios.some(c => c.campo === 'fta_event_id' && c.despues === 'B'));
+  assert.equal(r.filter(x => x.accion === 'quitar').length, 0);
+});

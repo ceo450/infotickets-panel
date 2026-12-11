@@ -21,7 +21,7 @@ GitHub → Actions → **Sincronización de proveedores (prueba)** → Run workf
 
 Secretos necesarios (Settings → Secrets and variables → Actions):
 - `SHOPIFY_CLIENT_ID` y `SHOPIFY_CLIENT_SECRET`: los mismos de la configuración del panel (app Ticombo Panel).
-- `FTA_CATALOG_URL`: enlace de descarga del catálogo XML (CUSTOM) de FTA en Impact.
+- `IMPACT_ACCOUNT_SID` e `IMPACT_AUTH_TOKEN`: token de solo lectura de Impact (Settings → Technical → API, permisos Catalogs). Los catálogos de FTA (Argentina, Brazil…) se eligen por nombre; para fijarlos, variable `IMPACT_CATALOGS` = "31734,34642". El mismo partido en dos catálogos se queda con el más barato.
 
 ## En local
 

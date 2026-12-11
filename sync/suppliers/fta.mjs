@@ -27,7 +27,7 @@ const k = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
 const text = v => (v == null ? '' : typeof v === 'object' ? (v['#text'] ?? '') : v).toString().trim();
 
 // Aplana un objeto del XML: { "Home Team": "...", Attr: {...} } → { hometeam: "..." }
-function flat(obj, out = {}) {
+export function flat(obj, out = {}) {
   for (const [key, v] of Object.entries(obj || {})) {
     if (v && typeof v === 'object' && !Array.isArray(v) && !('#text' in v)) flat(v, out);
     else if (!Array.isArray(v)) { const kk = k(key.replace(/^@_/, '')); if (!(kk in out)) out[kk] = text(v); }
@@ -90,6 +90,24 @@ export function toEvents(items, { usdToEur }) {
   });
 }
 const norm = s => String(s).toLowerCase().trim();
+
+// El mismo partido puede venir en varios catálogos del grupo (Argentina, Brazil…):
+// se queda el más barato y guarda los demás ID en altIds.
+export function mergeDuplicates(events) {
+  const by = new Map(), out = [];
+  for (const e of events) {
+    const key = e.category === 'football' && e.home && e.away && e.date ? `${norm(e.home)}|${norm(e.away)}|${e.date}` : null;
+    if (!key) { out.push(e); continue; }
+    const prev = by.get(key);
+    if (!prev) { e.altIds = []; by.set(key, e); out.push(e); continue; }
+    const cheaper = e.price != null && (prev.price == null || e.price < prev.price);
+    if (cheaper) {
+      const ids = [prev.id, ...prev.altIds];
+      Object.assign(prev, { ...e, altIds: ids.filter(x => x !== e.id) });
+    } else if (e.id !== prev.id && !prev.altIds.includes(e.id)) prev.altIds.push(e.id);
+  }
+  return out;
+}
 
 export function diagnostico(items, events) {
   const keys = new Map();

@@ -13,12 +13,13 @@ import { fileURLToPath } from 'node:url';
 import * as shopify from './lib/shopify.mjs';
 import { plan, resumen, ORDEN, VENTANA_DIAS } from './lib/match.mjs';
 import * as fta from './suppliers/fta.mjs';
+import * as impact from './suppliers/impact.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (n, d = '') => { const i = args.indexOf('--' + n); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
 
-const PROVEEDORES = { fta: { handle: 'fta-tickets', lector: fta, env: 'FTA_CATALOG_URL' } };
+const PROVEEDORES = { fta: { handle: 'fta-tickets', lector: fta, env: 'FTA_CATALOG_URL', impact: /football\s*tickets|\bfta\b/i } };
 const proveedor = opt('proveedor', 'fta');
 const P = PROVEEDORES[proveedor];
 if (!P) { console.error(`Proveedor desconocido: ${proveedor}. Disponibles: ${Object.keys(PROVEEDORES).join(', ')}`); process.exit(1); }
@@ -33,14 +34,26 @@ async function usdToEur() {
   return { rate: null, fuente: 'sin cambio USD→EUR (los precios en USD quedan vacíos)' };
 }
 
+// Devuelve los artículos del catálogo ya aplanados ({ clave: valor }).
 async function leerCatalogo() {
   const xml = opt('xml');
-  if (typeof xml === 'string') return { texto: fs.readFileSync(xml, 'utf8'), origen: path.basename(xml) };
+  if (typeof xml === 'string') return { items: P.lector.parseXml(fs.readFileSync(xml, 'utf8')), origen: path.basename(xml) };
+  if (P.impact && impact.hasCredentials()) {
+    const { all, chosen } = await impact.pickCatalogs(P.impact);
+    if (!chosen.length) throw new Error(`No encuentro catálogos del proveedor en Impact. Catálogos visibles: ${all.map(c => `${c.id} ${c.name}`).join(' · ') || 'ninguno'}`);
+    const items = [], raw = [];
+    for (const c of chosen) {
+      const its = await impact.catalogItems(c.id);
+      raw.push({ catalogo: `${c.id} ${c.name}`, articulos: its.length, ejemplo: its[0] || null });
+      its.forEach(it => items.push({ ...P.lector.flat(it), catalogo: c.id }));
+    }
+    return { items, origen: `API de Impact, catálogos ${chosen.map(c => `${c.id} (${c.name})`).join(', ')}`, impact: { visibles: all.map(c => ({ id: c.id, nombre: c.name, campana: c.campaign, articulos: c.items })), leidos: raw } };
+  }
   const url = process.env[P.env];
-  if (!url) throw new Error(`Falta el catálogo: pon --xml archivo.xml o el secreto ${P.env}`);
+  if (!url) throw new Error(`Falta el catálogo: pon los secretos IMPACT_ACCOUNT_SID e IMPACT_AUTH_TOKEN, o --xml archivo.xml`);
   const r = await fetch(url);
   if (!r.ok) throw new Error(`No se pudo descargar el catálogo (HTTP ${r.status})`);
-  return { texto: await r.text(), origen: 'enlace del catálogo (secreto)' };
+  return { items: P.lector.parseXml(await r.text()), origen: 'enlace del catálogo (secreto)' };
 }
 
 async function datosTienda() {
@@ -99,10 +112,18 @@ function escribirInforme(meta, rows) {
 (async () => {
   const cat = await leerCatalogo();
   const fx = await usdToEur();
-  const items = P.lector.parseXml(cat.texto);
-  const events = P.lector.toEvents(items, { usdToEur: fx.rate });
+  const items = cat.items;
+  const events = P.lector.mergeDuplicates(P.lector.toEvents(items, { usdToEur: fx.rate }));
 
-  if (opt('diagnostico')) { console.log(JSON.stringify(P.lector.diagnostico(items, events), null, 2)); return; }
+  if (opt('diagnostico')) {
+    const d = { origen: cat.origen, ...(cat.impact ? { impact: cat.impact } : {}), ...P.lector.diagnostico(items, events) };
+    const txt = JSON.stringify(d, null, 2);
+    console.log(txt);
+    fs.mkdirSync(path.join(DIR, 'informe'), { recursive: true });
+    fs.writeFileSync(path.join(DIR, 'informe', 'diagnostico.json'), txt);
+    if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Diagnóstico del catálogo\n\n\`\`\`json\n${txt.slice(0, 60000)}\n\`\`\`\n`);
+    return;
+  }
 
   const { participants, products, suppliers } = await datosTienda();
   const supplier = suppliers.find(s => s.handle === P.handle);
