@@ -87,13 +87,13 @@ function escribirInforme(meta, rows) {
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'informe.json'), JSON.stringify({ ...meta, filas: rows }, null, 2));
 
-  const cab = ['accion', 'motivo', 'evento_id', 'evento', 'fecha', 'hora', 'local_proveedor', 'visitante_proveedor', 'local', 'visitante', 'precio_eur', 'ficha', 'ficha_estado', 'sku', 'cambios', 'sku_propuesto', 'titulo_propuesto'];
+  const cab = ['accion', 'motivo', 'evento_id', 'evento', 'fecha', 'hora', 'local_proveedor', 'visitante_proveedor', 'local', 'visitante', 'precio_eur', 'ficha', 'ficha_estado', 'sku', 'cambios', 'sku_propuesto', 'titulo_propuesto', 'fecha_por_confirmar'];
   const lines = [cab.join(',')];
   for (const r of rows) {
     const e = r.evento || {}, f = r.ficha || r.fichas?.[0] || {};
     lines.push([r.accion, r.motivo, e.id, e.name, e.date, e.time, e.home, e.away, r.local, r.visitante, e.price,
       f.title, f.status, f.sku, (r.cambios || []).map(c => `${c.campo}: ${c.antes} → ${c.despues}`).join(' | '),
-      r.propuesta?.sku, r.propuesta?.title].map(csvCell).join(','));
+      r.propuesta?.sku, r.propuesta?.title, r.fechaPorConfirmar ? 'sí' : ''].map(csvCell).join(','));
   }
   fs.writeFileSync(path.join(out, 'informe.csv'), '﻿' + lines.join('\n'));
 
@@ -110,7 +110,7 @@ function escribirInforme(meta, rows) {
     for (const r of rs.slice(0, 60)) {
       const e = r.evento || {};
       const f = r.ficha ? `${r.ficha.title}${r.ficha.status === 'DRAFT' ? ' (borrador)' : ''}` : r.propuesta ? `${r.propuesta.title} · ${r.propuesta.sku}` : (r.fichas || []).map(x => x.title).join(', ');
-      const det = [r.motivo, ...(r.cambios || []).filter(x => !/_url$/.test(x.campo) && !(x.campo === 'fecha' && /^cambio de fecha/.test(r.motivo))).map(x => `${x.campo}: ${x.antes || '—'} → ${x.despues}`)].filter(Boolean).join(' · ');
+      const det = [r.motivo, r.fechaPorConfirmar && 'fecha por confirmar en FTA', ...(r.cambios || []).filter(x => !/_url$/.test(x.campo) && !(x.campo === 'fecha' && /^cambio de fecha/.test(r.motivo))).map(x => `${x.campo}: ${x.antes || '—'} → ${x.despues}`)].filter(Boolean).join(' · ');
       md += `| ${(e.name || '—').replace(/\|/g, '/')} | ${e.date || ''} | ${String(f).replace(/\|/g, '/')} | ${det.replace(/\|/g, '/')} |\n`;
     }
     if (rs.length > 60) md += `\n…y ${rs.length - 60} más (ver informe.csv)\n`;
@@ -124,10 +124,23 @@ function escribirInforme(meta, rows) {
   const cat = await leerCatalogo();
   const fx = await usdToEur();
   const items = cat.items;
-  const events = P.lector.mergeDuplicates(P.lector.toEvents(items, { usdToEur: fx.rate }));
+  let events = P.lector.dedupeById(P.lector.toEvents(items, { usdToEur: fx.rate }));
+  // Fecha: si el catálogo no la trae (API de Impact), se lee de la página del evento.
+  const sinFechaCat = events.filter(e => e.category === 'football' && !e.date);
+  if (sinFechaCat.length && P.lector.fechaDesdePagina) {
+    process.stdout.write(`  Leyendo la fecha de ${sinFechaCat.length} páginas de evento… `);
+    for (let i = 0; i < sinFechaCat.length; i += 4) {
+      await Promise.all(sinFechaCat.slice(i, i + 4).map(async e => {
+        const f = await P.lector.fechaDesdePagina(e.url);
+        if (f.date) { e.date = f.date; e.porConfirmar = f.porConfirmar; e.fechaDePagina = true; } else e.fechaError = f.error;
+      }));
+    }
+    console.log('hecho');
+  }
+  events = P.lector.mergeDuplicates(events);
 
   if (opt('diagnostico')) {
-    const d = { origen: cat.origen, ...(cat.impact ? { impact: cat.impact } : {}), ...P.lector.diagnostico(items, events) };
+    const d = { origen: cat.origen, ...P.lector.diagnostico(items, events), ...(cat.impact ? { catalogos_leidos: cat.impact.leidos.map(x => `${x.catalogo}: ${x.articulos} (${x.fuente})`) } : {}) };
     const txt = JSON.stringify(d, null, 2);
     console.log(txt);
     fs.mkdirSync(path.join(DIR, 'informe'), { recursive: true });
@@ -145,6 +158,9 @@ function escribirInforme(meta, rows) {
   const sinId = events.filter(e => !e.id).length;
   const sinFecha = futbol.filter(e => !e.date).length + events.filter(e => !e.date && e.category !== 'football').length;
   if (!futbol.length && events.length) avisos.push('Ningún evento sale como fútbol: el catálogo no trae categoría ni equipos (¿se ha leído la lista de artículos en vez del archivo CUSTOM?)');
+  const fallos = futbol.filter(e => e.fechaError).length;
+  if (fallos) avisos.push(`${fallos} partidos sin fecha: no se pudo leer de la página del evento (van a revisar)`);
+  if (futbol.some(e => e.fechaDePagina)) avisos.push(`Fechas leídas de la web de FTA en ${futbol.filter(e => e.fechaDePagina).length} partidos (la API de Impact no las da)`);
   if (sinId) avisos.push(`${sinId} eventos sin ID: revisar con --diagnostico qué campo es el ID`);
   if (futbol.some(e => e.currency === 'USD') && !fx.rate) avisos.push('No hay cambio USD→EUR: los precios no se han convertido');
   const catalogoCompleto = futbol.length > 0 && !sinId;

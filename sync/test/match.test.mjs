@@ -74,3 +74,21 @@ test('ficha con el ID del catálogo caro: se actualiza al barato, no va a revisa
   assert.ok(r[0].cambios.some(c => c.campo === 'fta_event_id' && c.despues === 'B'));
   assert.equal(r.filter(x => x.accion === 'quitar').length, 0);
 });
+
+test('API de Impact: equipos del nombre, fecha de la página del evento', () => {
+  const ev = fta.toEvents([{ id: '3390', name: 'Corinthians vs Primavera-SP', currentprice: '104.00', currency: 'USD', url: 'https://footballticketsbrazil.pxf.io/c/1/2/3?prodsku=3390&u=https%3A%2F%2Fwww.footballticketsbrazil.com%2Fevents%2Ftickets-corinthians-vs-primavera-sp' },
+    { id: '3161', name: 'Palito Ortega', currentprice: '69', currency: 'USD', url: 'https://x' }], { usdToEur: 0.9 });
+  assert.deepEqual([ev[0].home, ev[0].away, ev[0].category], ['Corinthians', 'Primavera-SP', 'football']);
+  assert.notEqual(ev[1].category, 'football');
+  assert.equal(fta.destino(ev[0].url), 'https://www.footballticketsbrazil.com/events/tickets-corinthians-vs-primavera-sp');
+  const f = fta.fechaDeHtml(fs.readFileSync(new URL('./datos/pagina_evento.html', import.meta.url), 'utf8'));
+  assert.deepEqual(f, { date: '2027-02-06', porConfirmar: true });
+});
+test('sin fecha pero con el ID ya guardado: se actualiza igual', () => {
+  const r = plan([{ id: '1872', category: 'football', home: 'Flamengo', away: 'Chapecoense', date: '', price: 63, url: '' }], { supplier, products, participants, today: '2026-11-30', catalogoCompleto: false });
+  assert.equal(r[0].accion, 'actualizar');
+});
+test('sin fecha y sin ficha → revisar', () => {
+  const r = plan([{ id: 'N', category: 'football', home: 'Remo', away: 'Chapecoense', date: '', fechaError: 'x', price: 1, url: '' }], { supplier, products, participants, today: '2026-11-30', catalogoCompleto: false });
+  assert.equal(r[0].accion, 'revisar');
+});

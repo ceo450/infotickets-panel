@@ -109,14 +109,14 @@ export function plan(events, { supplier, products, participants, today, ventana 
 
   const rows = [];
   const add = (accion, ev, extra = {}) => rows.push({
-    accion, motivo: '', evento: ev && { id: String(ev.id), name: ev.name, date: ev.date, time: ev.time || '', home: ev.home, away: ev.away, price: ev.price, venue: ev.venue || '', city: ev.city || '' },
+    accion, motivo: '',
+    ...(ev?.porConfirmar ? { fechaPorConfirmar: true } : {}), evento: ev && { id: String(ev.id), name: ev.name, date: ev.date, time: ev.time || '', home: ev.home, away: ev.away, price: ev.price, venue: ev.venue || '', city: ev.city || '' },
     ...extra,
   });
 
   for (const ev of events) {
     if (ev.category !== 'football') { add('fuera', ev, { motivo: `no es fútbol (${ev.category || 'sin categoría'}); de momento solo fútbol` }); continue; }
-    if (!ev.date) { add('revisar', ev, { motivo: 'el proveedor no da fecha' }); continue; }
-    if (ev.date < today) { add('fuera', ev, { motivo: 'partido ya jugado' }); continue; }
+    if (ev.date && ev.date < today) { add('fuera', ev, { motivo: 'partido ya jugado' }); continue; }
 
     // 1) El ID del evento ya está guardado en una ficha
     const hit = [...new Set([ev.id, ...(ev.altIds || [])].flatMap(id => byEventId.get(String(id)) || []))];
@@ -129,6 +129,8 @@ export function plan(events, { supplier, products, participants, today, ventana 
       add(c.length ? 'actualizar' : 'sin cambios', ev, { ficha: ficha(pr), cambios: c, motivo: fecha ? `cambio de fecha ${fecha.antes} → ${fecha.despues} (mismo ID del proveedor)` : '' });
       continue;
     }
+
+    if (!ev.date) { add('revisar', ev, { motivo: `sin fecha${ev.fechaError ? ': ' + ev.fechaError : ''}` }); continue; }
 
     // 2) Equipos
     if (!ev.home || !ev.away) { add('revisar', ev, { motivo: 'el proveedor no da local y visitante' }); continue; }

@@ -72,7 +72,8 @@ export function toEvents(items, { usdToEur }) {
     let home = pick(f, CAMPOS.home), away = pick(f, CAMPOS.away);
     const name = pick(f, CAMPOS.name);
     const cat = pick(f, CAMPOS.category);
-    if ((!home || !away) && FUTBOL.test(cat)) {
+    // La API de Impact no trae categoría ni equipos: en fútbol el nombre siempre es "Local vs Visitante".
+    if ((!home || !away) && (FUTBOL.test(cat) || (!cat && /\s+vs\.?\s+/i.test(name)))) {
       const s = name.split(/\s+(?:vs\.?|v\.?|x)\s+/i);
       if (s.length === 2) { home ||= s[0].replace(/^tickets?\s+/i, '').trim(); away ||= s[1].trim(); }
     }
@@ -82,7 +83,7 @@ export function toEvents(items, { usdToEur }) {
     const dateRaw = pick(f, CAMPOS.date);
     return {
       id: pick(f, CAMPOS.id), name, home, away,
-      category: FUTBOL.test(cat) || (home && away && !cat) ? 'football' : (cat ? norm(cat) : ''),
+      category: FUTBOL.test(cat) || (home && away && !cat) ? 'football' : (cat ? norm(cat) : 'sin categoría (no es "Local vs Visitante")'),
       comp: '', date: isoDate(dateRaw), time: isoTime(pick(f, CAMPOS.time) || dateRaw),
       venue: pick(f, CAMPOS.venue), city: pick(f, CAMPOS.city), country: pick(f, CAMPOS.country),
       price, priceOrig: orig, currency, url: pick(f, CAMPOS.url),
@@ -93,6 +94,36 @@ const norm = s => String(s).toLowerCase().trim();
 
 // El mismo partido puede venir en varios catálogos del grupo (Argentina, Brazil…):
 // se queda el más barato y guarda los demás ID en altIds.
+export function dedupeById(events) {
+  const by = new Map();
+  for (const e of events) { const p = by.get(e.id); if (!p || (e.price != null && (p.price == null || e.price < p.price))) by.set(e.id, e); }
+  return [...by.values()];
+}
+
+// Página del evento en la web de FTA: el destino va dentro del enlace de afiliado (parámetro u).
+export function destino(url) {
+  try { return new URL(url).searchParams.get('u') || ''; } catch { return ''; }
+}
+const MESES = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+// Lee la fecha escrita en la página ("Feb 06, 2027"). Devuelve { date, porConfirmar } o null.
+export function fechaDeHtml(html) {
+  const txt = String(html || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+  const m = txt.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2}),?\s+(20\d{2})\b/);
+  if (!m) return null;
+  const date = `${m[3]}-${String(MESES[m[1].toLowerCase()]).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  const cerca = txt.slice(Math.max(0, m.index - 200), m.index + 250);
+  return { date, porConfirmar: /to be confirmed|tbc|a confirmar|por confirmar/i.test(cerca) };
+}
+export async function fechaDesdePagina(url) {
+  const u = destino(url);
+  if (!u) return { error: 'el enlace no lleva la dirección del evento' };
+  try {
+    const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; InfoticketsSync/1.0)', 'Accept-Language': 'en' } });
+    if (!r.ok) return { error: `la página del evento da HTTP ${r.status}` };
+    return fechaDeHtml(await r.text()) || { error: 'no se encuentra la fecha en la página del evento' };
+  } catch (e) { return { error: 'no se pudo abrir la página del evento' }; }
+}
+
 export function mergeDuplicates(events) {
   const by = new Map(), out = [];
   for (const e of events) {
@@ -114,5 +145,7 @@ export function diagnostico(items, events) {
   items.forEach(f => Object.keys(f).forEach(x => keys.set(x, (keys.get(x) || 0) + 1)));
   const usados = Object.fromEntries(Object.entries(CAMPOS).map(([c, ns]) => [c, ns.find(n => items.some(f => f[n])) || '— (no encontrado)']));
   const futbol = events.filter(e => e.category === 'football');
-  return { elementos: items.length, eventos_tras_quitar_repetidos: events.length, de_futbol: futbol.length, campo_usado_para: usados, ejemplo_leido: futbol[0] || events[0] || null, campos_del_xml: Object.fromEntries(keys) };
+  const partidos = futbol.map(e => `${e.date || '¿?'}${e.porConfirmar ? ' (por confirmar)' : ''} · ${e.home} vs ${e.away} · ${e.price ?? '—'} EUR · ID ${e.id}${e.fechaError ? ' · ' + e.fechaError : ''}`).sort();
+  const otros = events.filter(e => e.category !== 'football').map(e => e.name);
+  return { elementos: items.length, eventos_tras_quitar_repetidos: events.length, de_futbol: futbol.length, partidos, no_futbol: { total: otros.length, ejemplos: otros.slice(0, 15) }, campo_usado_para: usados, campos_del_xml: Object.fromEntries(keys) };
 }
