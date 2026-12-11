@@ -113,5 +113,6 @@ export function diagnostico(items, events) {
   const keys = new Map();
   items.forEach(f => Object.keys(f).forEach(x => keys.set(x, (keys.get(x) || 0) + 1)));
   const usados = Object.fromEntries(Object.entries(CAMPOS).map(([c, ns]) => [c, ns.find(n => items.some(f => f[n])) || '— (no encontrado)']));
-  return { elementos: items.length, campos_del_xml: Object.fromEntries(keys), campo_usado_para: usados, ejemplo: items[0] || null, ejemplo_leido: events[0] || null };
+  const futbol = events.filter(e => e.category === 'football');
+  return { elementos: items.length, eventos_tras_quitar_repetidos: events.length, de_futbol: futbol.length, campo_usado_para: usados, ejemplo_leido: futbol[0] || events[0] || null, campos_del_xml: Object.fromEntries(keys) };
 }

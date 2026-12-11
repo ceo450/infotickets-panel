@@ -34,6 +34,8 @@ async function usdToEur() {
   return { rate: null, fuente: 'sin cambio USD→EUR (los precios en USD quedan vacíos)' };
 }
 
+const sinVacios = o => o && Object.fromEntries(Object.entries(o).filter(([, v]) => v !== '' && v != null && !(Array.isArray(v) && !v.length)));
+
 // Devuelve los artículos del catálogo ya aplanados ({ clave: valor }).
 async function leerCatalogo() {
   const xml = opt('xml');
@@ -43,9 +45,18 @@ async function leerCatalogo() {
     if (!chosen.length) throw new Error(`No encuentro catálogos del proveedor en Impact. Catálogos visibles: ${all.map(c => `${c.id} ${c.name}`).join(' · ') || 'ninguno'}`);
     const items = [], raw = [];
     for (const c of chosen) {
-      const its = await impact.catalogItems(c.id);
-      raw.push({ catalogo: `${c.id} ${c.name}`, articulos: its.length, ejemplo: its[0] || null });
-      its.forEach(it => items.push({ ...P.lector.flat(it), catalogo: c.id }));
+      // Primero el archivo CUSTOM (trae fecha y equipos); si no hay, la lista de artículos (sin esos datos).
+      let custom = null;
+      try { custom = await impact.customXml(c.id); } catch (e) { custom = { xml: null, error: e.message }; }
+      if (custom?.xml) {
+        const its = P.lector.parseXml(custom.xml);
+        raw.push({ catalogo: `${c.id} ${c.name}`, fuente: 'archivo CUSTOM', archivo: custom.file, articulos: its.length, ejemplo: sinVacios(its[0]) });
+        its.forEach(it => items.push({ ...it, catalogo: c.id }));
+      } else {
+        const its = await impact.catalogItems(c.id);
+        raw.push({ catalogo: `${c.id} ${c.name}`, fuente: 'lista de artículos (sin fecha ni equipos)', archivos_vistos: custom?.raw ?? null, error_archivos: custom?.error, articulos: its.length, ejemplo: sinVacios(its[0]) });
+        its.forEach(it => items.push({ ...P.lector.flat(it), catalogo: c.id }));
+      }
     }
     return { items, origen: `API de Impact, catálogos ${chosen.map(c => `${c.id} (${c.name})`).join(', ')}`, impact: { visibles: all.map(c => ({ id: c.id, nombre: c.name, campana: c.campaign, articulos: c.items })), leidos: raw } };
   }
@@ -132,6 +143,8 @@ function escribirInforme(meta, rows) {
   const avisos = [];
   const futbol = events.filter(e => e.category === 'football');
   const sinId = events.filter(e => !e.id).length;
+  const sinFecha = futbol.filter(e => !e.date).length + events.filter(e => !e.date && e.category !== 'football').length;
+  if (!futbol.length && events.length) avisos.push('Ningún evento sale como fútbol: el catálogo no trae categoría ni equipos (¿se ha leído la lista de artículos en vez del archivo CUSTOM?)');
   if (sinId) avisos.push(`${sinId} eventos sin ID: revisar con --diagnostico qué campo es el ID`);
   if (futbol.some(e => e.currency === 'USD') && !fx.rate) avisos.push('No hay cambio USD→EUR: los precios no se han convertido');
   const catalogoCompleto = futbol.length > 0 && !sinId;
