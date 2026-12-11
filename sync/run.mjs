@@ -37,7 +37,7 @@ async function usdToEur() {
 // Devuelve los artículos del catálogo ya aplanados ({ clave: valor }).
 async function leerCatalogo() {
   const xml = opt('xml');
-  if (typeof xml === 'string') return { items: P.lector.parseXml(fs.readFileSync(xml, 'utf8')), origen: path.basename(xml) };
+  if (xml && typeof xml === 'string') return { items: P.lector.parseXml(fs.readFileSync(xml, 'utf8')), origen: path.basename(xml) };
   if (P.impact && impact.hasCredentials()) {
     const { all, chosen } = await impact.pickCatalogs(P.impact);
     if (!chosen.length) throw new Error(`No encuentro catálogos del proveedor en Impact. Catálogos visibles: ${all.map(c => `${c.id} ${c.name}`).join(' · ') || 'ninguno'}`);
@@ -58,7 +58,7 @@ async function leerCatalogo() {
 
 async function datosTienda() {
   const dir = opt('datos');
-  if (typeof dir === 'string') {
+  if (dir && typeof dir === 'string') {
     const j = f => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
     return { participants: j('participants.json'), products: j('products.json'), suppliers: j('suppliers.json') };
   }
