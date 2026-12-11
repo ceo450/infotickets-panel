@@ -53,3 +53,11 @@ test('enlace de Partnerize: cambia el ar por el SKU', () => {
   const t = suppliers.find(s => s.handle === 'ticombo');
   assert.equal(trackUrl('https://ticombo.prf.hn/click/camref:X/pubref:Web/ar:OLD/[p_id:1]/destination:y', t, 'NEW'), 'https://ticombo.prf.hn/click/camref:X/pubref:Web/ar:NEW/[p_id:1]/destination:y');
 });
+
+test('lee el XML real de Football Tickets Argentina (formato CUSTOM)', () => {
+  const ev = fta.toEvents(fta.parseXml(fs.readFileSync(new URL('./datos/fta_real_muestra.xml', import.meta.url), 'utf8')), { usdToEur: 0.86 });
+  assert.equal(ev.length, 3);
+  assert.deepEqual([ev[0].id, ev[0].home, ev[0].away, ev[0].date, ev[0].time, ev[0].category], ['3435', 'River Plate', 'Rosario Central', '2026-12-12', '19:00', 'football']);
+  assert.equal(ev[2].time, null); // "TBC"
+  assert.equal(ev[0].price, 233.06);
+});

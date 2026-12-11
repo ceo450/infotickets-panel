@@ -13,14 +13,14 @@ const CAMPOS = {
   url: ['url', 'trackinglink', 'trackingurl', 'link', 'producturl', 'deeplink', 'affiliateurl'],
   price: ['currentprice', 'price', 'saleprice', 'minprice', 'pricefrom', 'lowestprice', 'originalprice'],
   currency: ['currency', 'currencycode', 'pricecurrency'],
-  date: ['eventdate', 'date', 'startdate', 'eventstartdate', 'fecha'],
-  time: ['eventtime', 'time', 'starttime', 'localtime', 'hora'],
+  date: ['matchdate', 'eventdate', 'date', 'startdate', 'eventstartdate', 'fecha'],
+  time: ['matchtime', 'eventtime', 'time', 'starttime', 'localtime', 'hora'],
   venue: ['venue', 'venuename', 'stadium', 'estadio'],
   city: ['city', 'venuecity', 'ciudad'],
   country: ['country', 'countrycode', 'venuecountry', 'pais'],
   category: ['category', 'categoria', 'productcategory', 'eventtype', 'type', 'genre', 'subcategory'],
-  home: ['hometeam', 'home', 'localteam', 'team1', 'equipolocal'],
-  away: ['awayteam', 'away', 'visitorteam', 'visitingteam', 'team2', 'equipovisitante'],
+  home: ['teamhome', 'hometeam', 'home', 'localteam', 'team1', 'equipolocal'],
+  away: ['teamaway', 'awayteam', 'away', 'visitorteam', 'visitingteam', 'team2', 'equipovisitante'],
 };
 
 const k = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');

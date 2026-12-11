@@ -1,0 +1,57 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<catalog>
+	<item>
+		<url>https://footballticketsargentina.pxf.io/c/7706764/3817781/48983?prodsku=3435&amp;u=https%3A%2F%2Fwww.footballticketsargentina.com%2Fevents%2Ftickets-river-plate-vs-rosario-central-5&amp;intsrc=CATF_31734</url>
+		<id>3435</id>
+		<name>River Plate vs Rosario Central</name>
+		<price>271.00</price>
+		<currency>USD</currency>
+		<team_home>River Plate</team_home>
+		<country>Argentina</country>
+		<category_url>https://www.footballticketsargentina.com/river-plate-tickets</category_url>
+		<city>La Plata</city>
+		<stadium>Estadio Único Diego Armando Maradona</stadium>
+		<match_time>19:00:00</match_time>
+		<location>Av. 25, B1900 La Plata, Provincia de Buenos Aires</location>
+		<category>football</category>
+		<inventory>1</inventory>
+		<team_away>Rosario Central</team_away>
+		<match_date>2026-12-12</match_date>
+	</item>
+	<item>
+		<url>https://footballticketsargentina.pxf.io/c/7706764/3817781/48983?prodsku=3236&amp;u=https%3A%2F%2Fwww.footballticketsargentina.com%2Fevents%2Ftickets-tevez-s-farewell&amp;intsrc=CATF_31734</url>
+		<id>3236</id>
+		<name>La Despedida de Tévez vs To Be Defined</name>
+		<price>214.00</price>
+		<currency>USD</currency>
+		<team_home>La Despedida de Tévez</team_home>
+		<country>Argentina</country>
+		<category_url>https://www.footballticketsargentina.com/events?search=la-despedida-de-tevez</category_url>
+		<city>Buenos Aires</city>
+		<stadium>La Bombonera</stadium>
+		<match_time>16:00:00</match_time>
+		<location>Brandsen 805</location>
+		<category>football</category>
+		<inventory>1</inventory>
+		<team_away>To Be Defined</team_away>
+		<match_date>2026-12-20</match_date>
+	</item>
+	<item>
+		<url>https://footballticketsargentina.pxf.io/c/7706764/3817781/48983?prodsku=3369&amp;u=https%3A%2F%2Fwww.footballticketsargentina.com%2Fevents%2Ftickets-boca-juniors-vs-palmeiras&amp;intsrc=CATF_31734</url>
+		<id>3369</id>
+		<name>Boca Juniors vs Palmeiras</name>
+		<price>406.00</price>
+		<currency>USD</currency>
+		<team_home>Boca Juniors</team_home>
+		<country>Argentina</country>
+		<category_url>https://www.footballticketsargentina.com/boca-juniors-tickets</category_url>
+		<city>Buenos Aires</city>
+		<stadium>La Bombonera</stadium>
+		<match_time>TBC</match_time>
+		<location>Brandsen 805</location>
+		<category>football</category>
+		<inventory>1</inventory>
+		<team_away>Palmeiras</team_away>
+		<match_date>2027-02-17</match_date>
+	</item>
+</catalog>
