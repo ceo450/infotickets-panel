@@ -36,13 +36,11 @@ function fakeShopify() {
   return { gql, calls };
 }
 
-test('desfase por país y conserva la hora de la ficha', () => {
-  assert.equal(desfase('AR', '2027-01-10'), '-03:00');
-  assert.equal(desfase('ES', '2027-01-10'), '+01:00');
-  assert.equal(desfase('ES', '2027-07-10'), '+02:00');
-  assert.equal(desfase('ZZ', '2027-01-10'), '-04:00');
-  assert.equal(fechaHora('2026-12-15', null, '2026-12-13T21:30:00-03:00', 'AR'), '2026-12-15T21:30:00-03:00');
-  assert.equal(fechaHora('2026-12-15', '19:00', '', 'BR'), '2026-12-15T19:00:00-03:00');
+test('hora local con el desfase fijo -04:00, como el resto de fichas', () => {
+  assert.equal(desfase(), '-04:00');
+  assert.equal(fechaHora('2026-12-15', null, '2026-12-13T21:30:00-03:00'), '2026-12-15T21:30:00-04:00');
+  assert.equal(fechaHora('2026-12-15', '19:00', ''), '2026-12-15T19:00:00-04:00');
+  assert.equal(fechaHora('2026-12-15', null, ''), '2026-12-15T00:00:00-04:00');
 });
 
 test('actualizar precio → solo el campo de precio, con el valor anterior para deshacer', () => {

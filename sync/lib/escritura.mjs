@@ -18,23 +18,11 @@ export const PLANTILLA_ANTIGUA = 'viagogo-products'; // hasta el lanzamiento (Bl
 const AVISO_AFILIACION = 'Some links on this page may lead to affiliate sites, which means Infotickets could earn a commission if you make a purchase, at no extra cost to you.';
 const MESES_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-// Zona horaria del país del partido, para guardar date_and_time con su desfase real.
-const ZONAS = {
-  AR: 'America/Argentina/Buenos_Aires', BR: 'America/Sao_Paulo', CO: 'America/Bogota', UY: 'America/Montevideo',
-  CL: 'America/Santiago', PE: 'America/Lima', PY: 'America/Asuncion', EC: 'America/Guayaquil', MX: 'America/Mexico_City',
-  US: 'America/New_York', ES: 'Europe/Madrid', GB: 'Europe/London', IT: 'Europe/Rome', DE: 'Europe/Berlin', FR: 'Europe/Paris',
-  PT: 'Europe/Lisbon', NL: 'Europe/Amsterdam', BE: 'Europe/Brussels',
-};
-export function desfase(pais, fecha) {
-  const tz = ZONAS[pais];
-  if (!tz) return '-04:00'; // mismo criterio que el panel (ver Bloqueos: desfase -04:00)
-  try {
-    const p = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'longOffset' }).formatToParts(new Date(`${fecha}T12:00:00Z`));
-    const v = p.find(x => x.type === 'timeZoneName')?.value || '';
-    const m = v.match(/GMT([+-]\d{2}):?(\d{2})?/);
-    return m ? `${m[1]}:${m[2] || '00'}` : '+00:00';
-  } catch { return '-04:00'; }
-}
+// Desfase de date_and_time: se guarda SIEMPRE la hora local del partido con "-04:00" (decidido 11 dic).
+// La tienda está en America/New_York y el tema convierte la hora a esa zona: con -04:00 enseña la hora local
+// tal cual, como en el resto de fichas. Arreglarlo de verdad queda para la fase de Ampliación (ver Bloqueos).
+export const DESFASE = '-04:00';
+export const desfase = () => DESFASE;
 
 const paisDe = p => (p?.pais || (p?.codigo || '').slice(5, 7) || '').toUpperCase();
 const bandera = cc => (/^[A-Z]{2}$/.test(cc) && cc !== 'XX' ? cc.replace(/./g, c => String.fromCodePoint(127397 + c.charCodeAt(0))) : '');
@@ -43,12 +31,11 @@ const slug = s => norm(s).replace(/\s+/g, '-');
 const dinero = n => JSON.stringify({ amount: Number(n).toFixed(2), currency_code: 'EUR' });
 const lista = v => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 
-// Fecha y hora con el desfase: si la ficha ya tiene fecha, conserva su hora y desfase salvo que el proveedor dé hora.
-export function fechaHora(fecha, hora, anterior, pais) {
-  const m = String(anterior || '').match(/T(\d{2}:\d{2})(?::\d{2})?([+-]\d{2}:\d{2}|Z)?$/);
+// Fecha y hora local con el desfase fijo: si el proveedor no da hora, se conserva la de la ficha.
+export function fechaHora(fecha, hora, anterior) {
+  const m = String(anterior || '').match(/T(\d{2}:\d{2})/);
   const h = hora || m?.[1] || '00:00';
-  const off = m?.[2] && m[2] !== 'Z' ? m[2] : desfase(pais, fecha);
-  return `${fecha}T${h}:00${off}`;
+  return `${fecha}T${h}:00${DESFASE}`;
 }
 
 // Cambios en una ficha existente. Devuelve { productId, title, accion, set: [metafields], antes: [{namespace,key,value|null}] }
@@ -72,7 +59,7 @@ export function cambiosFicha(row, { supplier, productos }) {
     } else if (c.campo === 'fecha' && ev?.date) {
       const [, l, v] = String(pr.matchKey).split('|');
       if (l && v) pon('event', 'match_key', 'single_line_text_field', `${ev.date}|${l}|${v}`, pr.matchKey);
-      pon('my_fields', 'date_and_time', 'date_time', fechaHora(ev.date, ev.time, pr.date, paisDe(pr.local)), pr.date || null);
+      pon('my_fields', 'date_and_time', 'date_time', fechaHora(ev.date, ev.time, pr.date), pr.date || null);
     }
   }
   // Rellenar huecos (11 dic): estadio, ciudad y país solo si la ficha no los tiene. Nunca se sobrescribe.
@@ -100,7 +87,7 @@ export function fichaNueva(row, { supplier, porCodigo }) {
   const cuando = `${MESES_EN[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
   const P = supplier.prefijo;
   const mf = [
-    ['my_fields', 'date_and_time', 'date_time', fechaHora(ev.date, ev.time, '', pais)],
+    ['my_fields', 'date_and_time', 'date_time', fechaHora(ev.date, ev.time, '')],
     ['custom', 'tipo', 'single_line_text_field', 'Tickets'],
     ['custom', 'ubicacion', 'single_line_text_field', ciudad],
     ['custom', 'estadio', 'single_line_text_field', ev.venue || ''],
