@@ -1,0 +1,60 @@
+name: Sincronización de proveedores (prueba)
+
+# Bloque 5. De momento solo a mano y en MODO PRUEBA: lee el catálogo del proveedor
+# y Shopify, y deja un informe de lo que haría. No escribe nada en Shopify.
+on:
+  workflow_dispatch:
+    inputs:
+      proveedor:
+        description: 'Proveedor'
+        type: choice
+        default: fta
+        options: [fta]
+      diagnostico:
+        description: 'Solo enseñar qué campos trae el catálogo (no lee Shopify)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-proveedores
+  cancel-in-progress: false
+
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: sync
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Pruebas del núcleo
+        run: npm test
+
+      - name: Sincronizar (modo prueba)
+        run: node run.mjs --proveedor ${{ inputs.proveedor }} ${{ inputs.diagnostico && '--diagnostico' || '' }}
+        env:
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
+          FTA_CATALOG_URL: ${{ secrets.FTA_CATALOG_URL }}
+
+      - name: Guardar el informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-${{ inputs.proveedor }}
+          path: sync/informe
+          if-no-files-found: ignore
+          retention-days: 30

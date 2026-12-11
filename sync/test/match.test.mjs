@@ -1,0 +1,55 @@
+// Pruebas del núcleo con datos simulados (npm test)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { plan, trackUrl } from '../lib/match.mjs';
+import * as fta from '../suppliers/fta.mjs';
+
+const j = f => JSON.parse(fs.readFileSync(new URL(`./datos/${f}`, import.meta.url)));
+const suppliers = j('suppliers.json'), participants = j('participants.json'), products = j('products.json');
+const supplier = suppliers.find(s => s.handle === 'fta-tickets');
+const events = fta.toEvents(fta.parseXml(fs.readFileSync(new URL('./datos/fta.xml', import.meta.url), 'utf8')), { usdToEur: 0.9 });
+const rows = plan(events, { supplier, products, participants, today: '2026-11-30' });
+const byId = id => rows.find(r => r.evento?.id === id);
+
+test('lee el XML de FTA', () => {
+  assert.equal(events.length, 9);
+  const e = events.find(x => x.id === '2001');
+  assert.equal(e.home, 'Palmeiras'); assert.equal(e.date, '2026-12-20'); assert.equal(e.price, 90); assert.equal(e.time, null);
+  assert.equal(events.find(x => x.id === '2007').category, 'concert');
+});
+test('mismo ID guardado → actualizar precio', () => {
+  const r = byId('1872');
+  assert.equal(r.accion, 'actualizar');
+  assert.deepEqual(r.cambios.map(c => c.campo), ['fta_price_from']);
+});
+test('misma clave → enriquecer con enlace trackeado con el SKU de la ficha', () => {
+  const r = byId('2001');
+  assert.equal(r.accion, 'enriquecer');
+  const url = r.cambios.find(c => c.campo === 'fta_url').despues;
+  assert.match(url, /subId1=Web/); assert.match(url, /subId2=20261220PALMABR1CORMABR1/);
+});
+test('misma pareja a 2 días → enriquecer como cambio de fecha', () => {
+  const r = byId('2002');
+  assert.equal(r.accion, 'enriquecer'); assert.match(r.motivo, /cambio de fecha 2026-12-13 → 2026-12-15/);
+});
+test('ficha antigua con fecha provisional → revisar, nunca crear', () => assert.equal(byId('2003').accion, 'revisar'));
+test('partido de vuelta (local y visitante al revés) con colección → crear', () => {
+  const r = byId('2004');
+  assert.equal(r.accion, 'crear'); assert.equal(r.propuesta.sku, '20270412RIVMAAR1BOCMAAR1');
+});
+test('ningún equipo con colección → candidato', () => assert.equal(byId('2005').accion, 'candidato'));
+test('equipo que no está en la lista → revisar', () => assert.equal(byId('2006').accion, 'revisar'));
+test('concierto y partido ya jugado → fuera', () => { assert.equal(byId('2007').accion, 'fuera'); assert.equal(byId('2008').accion, 'fuera'); });
+test('proveedor activo cuyo evento ya no está → quitar', () => {
+  const q = rows.filter(r => r.accion === 'quitar');
+  assert.equal(q.length, 1); assert.equal(q[0].ficha.title, 'Santos vs Vasco da Gama');
+});
+test('sin catálogo completo no se proponen bajas', () => {
+  const r2 = plan(events, { supplier, products, participants, today: '2026-11-30', catalogoCompleto: false });
+  assert.equal(r2.filter(r => r.accion === 'quitar').length, 0);
+});
+test('enlace de Partnerize: cambia el ar por el SKU', () => {
+  const t = suppliers.find(s => s.handle === 'ticombo');
+  assert.equal(trackUrl('https://ticombo.prf.hn/click/camref:X/pubref:Web/ar:OLD/[p_id:1]/destination:y', t, 'NEW'), 'https://ticombo.prf.hn/click/camref:X/pubref:Web/ar:NEW/[p_id:1]/destination:y');
+});

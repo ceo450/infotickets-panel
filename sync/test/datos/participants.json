@@ -1,0 +1,11 @@
+[{"id":"P1","name":"Flamengo","codigo":"FLAMABR1","alias":["CR Flamengo"],"coleccion":"gid://shopify/Collection/1"},
+ {"id":"P2","name":"Chapecoense","codigo":"CHAMABR1","alias":[],"coleccion":null},
+ {"id":"P3","name":"Boca Juniors","codigo":"BOCMAAR1","alias":["Boca"],"coleccion":"gid://shopify/Collection/3"},
+ {"id":"P4","name":"River Plate","codigo":"RIVMAAR1","alias":["River"],"coleccion":"gid://shopify/Collection/4"},
+ {"id":"P5","name":"Remo","codigo":"REMMABR1","alias":[],"coleccion":null},
+ {"id":"P6","name":"Santos","codigo":"SANMABR1","alias":["Santos FC"],"coleccion":null},
+ {"id":"P7","name":"Racing Club","codigo":"RACMAAR1","alias":["Racing"],"coleccion":"gid://shopify/Collection/7"},
+ {"id":"P8","name":"Independiente","codigo":"INDMAAR1","alias":[],"coleccion":null},
+ {"id":"P9","name":"Palmeiras","codigo":"PALMABR1","alias":[],"coleccion":"gid://shopify/Collection/9"},
+ {"id":"P10","name":"Corinthians","codigo":"CORMABR1","alias":[],"coleccion":"gid://shopify/Collection/10"},
+ {"id":"P11","name":"Vasco da Gama","codigo":"VASMABR1","alias":[],"coleccion":null}]

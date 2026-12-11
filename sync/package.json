@@ -1,0 +1,8 @@
+{
+  "name": "infotickets-sync",
+  "private": true,
+  "type": "module",
+  "description": "Sincronización de catálogos de proveedores con Shopify (Bloque 5). Ver README.",
+  "scripts": { "prueba": "node run.mjs", "test": "node --test test/*.test.mjs" },
+  "dependencies": { "fast-xml-parser": "4.5.1" }
+}
