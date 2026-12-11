@@ -95,6 +95,9 @@ export async function loadProducts(log) {
         mk: metafield(namespace:"event", key:"match_key"){ value }
         dt: metafield(namespace:"my_fields", key:"date_and_time"){ value }
         comp: metafield(namespace:"custom", key:"competicion"){ value }
+        est: metafield(namespace:"custom", key:"estadio"){ value }
+        ubi: metafield(namespace:"custom", key:"ubicacion"){ value }
+        pais: metafield(namespace:"custom", key:"country"){ value }
         sup: metafields(namespace:"suppliers", first:30){ nodes{ key value } }
       } } }`,
     d => d.products, log);
@@ -103,6 +106,7 @@ export async function loadProducts(log) {
     sku: n.variants.nodes[0]?.sku || '',
     participants: jsonList(n.pa?.value), matchKey: n.mk?.value || '',
     date: n.dt?.value || '', comp: n.comp?.value || '',
+    estadio: n.est?.value || '', ubicacion: n.ubi?.value || '', country: n.pais?.value || '',
     suppliers: Object.fromEntries(n.sup.nodes.map(m => [m.key, m.value])),
   }));
 }

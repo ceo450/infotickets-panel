@@ -49,9 +49,11 @@ test('actualizar precio → solo el campo de precio, con el valor anterior para 
   const { prep } = run();
   const o = prep.ops.find(o => o.productId === 'gid://shopify/Product/1');
   assert.ok(o, 'la ficha 1 tiene cambio');
-  assert.deepEqual(o.set.map(s => s.key), ['fta_price_from']);
-  assert.equal(JSON.parse(o.set[0].value).currency_code, 'EUR');
-  assert.equal(o.antes[0].value, '{"amount":"61.00","currency_code":"EUR"}');
+  const prov = o.set.filter(s => s.namespace === 'suppliers');
+  assert.deepEqual(prov.map(s => s.key), ['fta_price_from']);
+  assert.ok(o.set.every(s => s.namespace === 'suppliers' || ['estadio', 'ubicacion', 'country'].includes(s.key)), 'lo demás solo son huecos rellenados');
+  assert.equal(JSON.parse(prov[0].value).currency_code, 'EUR');
+  assert.equal(o.antes.find(a => a.key === 'fta_price_from').value, '{"amount":"61.00","currency_code":"EUR"}');
 });
 
 test('enriquecer → id, enlace, precio y proveedor activo añadido sin perder Ticombo', () => {
@@ -119,4 +121,19 @@ test('aplicar y deshacer con Shopify falso', async () => {
   assert.equal(r.ko, 0);
   assert.ok(f.calls.some(c => c.q.includes('metafieldsDelete')), 'borra los campos que antes no existían');
   assert.ok(f.calls.some(c => c.q.includes('productDelete')), 'borra los borradores creados');
+});
+
+test('rellenar huecos: pone estadio y país si faltan, nunca sobrescribe', () => {
+  const d = datos();
+  const pr = d.products.find(p => p.id === 'gid://shopify/Product/1');
+  const rows = [
+    { accion: 'sin cambios', ficha: { id: pr.id }, cambios: [], evento: { id: '1872', venue: 'Maracanã', city: 'Rio de Janeiro', country: 'BR' } },
+  ];
+  pr.estadio = ''; pr.ubicacion = 'Rio de Janeiro'; pr.country = '';
+  const p = preparar(rows, d);
+  assert.equal(p.ops.length, 1);
+  assert.equal(p.ops[0].accion, 'rellenar');
+  assert.deepEqual(p.ops[0].set.map(s => [s.key, s.value]), [['estadio', 'Maracanã'], ['country', 'Brazil']]);
+  pr.estadio = 'Estadio do Maracanã'; pr.country = 'Brazil';
+  assert.equal(preparar(rows, d).ops.length, 0, 'con todo relleno no toca nada');
 });

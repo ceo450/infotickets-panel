@@ -2,6 +2,7 @@
 //
 // Convierte las filas del plan (lib/match.mjs) en cambios y los aplica:
 //   actualizar, enriquecer, quitar  → automáticos (campos de la ficha)
+//   + rellenar huecos: estadio, ciudad y país que la ficha no tenga, si el proveedor los da (nunca sobrescribe)
 //   crear                           → ficha nueva en BORRADOR con la etiqueta "pendiente-aprobacion";
 //                                     Miquel la aprueba o rechaza en la pestaña Aprobar del panel
 //   revisar, candidato, fuera       → no se toca nada (solo informe)
@@ -74,8 +75,16 @@ export function cambiosFicha(row, { supplier, productos }) {
       pon('my_fields', 'date_and_time', 'date_time', fechaHora(ev.date, ev.time, pr.date, paisDe(pr.local)), pr.date || null);
     }
   }
+  // Rellenar huecos (11 dic): estadio, ciudad y país solo si la ficha no los tiene. Nunca se sobrescribe.
+  if (ev && row.accion !== 'quitar') {
+    const pais = /^[A-Za-z]{2}$/.test(ev.country || '') ? nombrePais(ev.country.toUpperCase()) : (ev.country || '');
+    if (!pr.estadio && ev.venue) pon('custom', 'estadio', 'single_line_text_field', ev.venue, null);
+    if (!pr.ubicacion && ev.city) pon('custom', 'ubicacion', 'single_line_text_field', ev.city, null);
+    if (!pr.country && pais) pon('custom', 'country', 'single_line_text_field', pais, null);
+  }
   // Cuando no hay cambio de fecha pero el proveedor da una hora distinta, no se toca: la hora la confirma Miquel.
-  return set.length ? { productId: pr.id, title: pr.title, accion: row.accion, set, antes } : null;
+  const accion = row.accion === 'sin cambios' ? 'rellenar' : row.accion;
+  return set.length ? { productId: pr.id, title: pr.title, accion, set, antes } : null;
 }
 
 // Ficha nueva (borrador pendiente de aprobación).
@@ -127,7 +136,7 @@ export function preparar(rows, { supplier, products, participants, max = 50, max
   const productos = new Map(products.map(p => [p.id, p]));
   const porCodigo = new Map(participants.map(p => [p.codigo, p]));
   const avisos = [];
-  const auto = rows.filter(r => ['actualizar', 'enriquecer', 'quitar'].includes(r.accion));
+  const auto = rows.filter(r => ['actualizar', 'enriquecer', 'quitar', 'sin cambios'].includes(r.accion) && r.ficha);
   const conProveedor = products.filter(p => String(p.suppliers.active || '').includes(supplier.id)).length;
   const bajas = auto.filter(r => r.accion === 'quitar').length;
   const topeBajas = Math.max(3, Math.floor(conProveedor * maxBajasPct / 100));

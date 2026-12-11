@@ -18,6 +18,7 @@ Tres modos: **prueba** (solo informe), **escribir** (aplica los cambios) y **des
 ## Qué escribe en Shopify (modo escribir)
 
 - **actualizar / enriquecer** (automático): `suppliers.<prefijo>_event_id`, `_url` (con canal y SKU), `_price_from` (EUR) y el proveedor en `suppliers.active`. Si cambia la fecha: `my_fields.date_and_time` (con la hora y desfase de la ficha) y `event.match_key`. El SKU y la URL nunca cambian.
+- **rellenar huecos** (automático): si el proveedor da estadio, ciudad o país y la ficha no los tiene, se rellenan. Nunca se sobrescribe lo que ya hay.
 - **quitar** (automático): saca el proveedor de `suppliers.active` (el resto de campos se queda). Freno: si salen más bajas que el 10 % de las fichas con ese proveedor (mínimo 3), no se quita ninguna.
 - **crear**: ficha nueva en **borrador** con la etiqueta `pendiente-aprobacion`, plantilla `viagogo-products` (hasta el lanzamiento) y el enlace del proveedor también en `custom.viagogo_url`, participantes, clave, SKU, colecciones de los dos equipos, país, ciudad y SEO. Se aprueba o rechaza en la pestaña **✅ Aprobar** del panel. Las rechazadas se archivan con la etiqueta `rechazada` y no se vuelven a proponer.
 - Tope de cambios por ejecución (50 por defecto): primero los de fichas existentes, después las nuevas.

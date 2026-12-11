@@ -140,7 +140,7 @@ function escribirResultado(res, prep) {
   fs.writeFileSync(path.join(out, 'deshacer.json'), JSON.stringify(res.deshacer, null, 2));
   fs.writeFileSync(path.join(out, 'escritura.json'), JSON.stringify({ hechas: res.hechas, errores: res.errores, avisos: prep.avisos, pendientes: prep.pendientes }, null, 2));
   const n = a => res.hechas.filter(h => h.accion === a).length;
-  let md = `\n## Escritura en Shopify\n\n| Qué | Fichas |\n|---|---|\n| Precio, enlace o fecha actualizados | ${n('actualizar')} |\n| Proveedor añadido | ${n('enriquecer')} |\n| Proveedor quitado | ${n('quitar')} |\n| Fichas nuevas en borrador (aprobar en el panel) | ${n('crear')} |\n| Errores | ${res.errores.length} |\n`;
+  let md = `\n## Escritura en Shopify\n\n| Qué | Fichas |\n|---|---|\n| Precio, enlace o fecha actualizados | ${n('actualizar')} |\n| Proveedor añadido | ${n('enriquecer')} |\n| Proveedor quitado | ${n('quitar')} |\n| Solo estadio, ciudad o país rellenados | ${n('rellenar')} |\n| Fichas nuevas en borrador (aprobar en el panel) | ${n('crear')} |\n| Errores | ${res.errores.length} |\n`;
   if (prep.avisos.length) md += `\n**Avisos**\n${prep.avisos.map(a => `- ${a}`).join('\n')}\n`;
   if (res.errores.length) md += `\n**Errores**\n${res.errores.map(e => `- ${e.accion} · ${e.ficha}: ${e.error}`).join('\n')}\n`;
   const nuevas = res.hechas.filter(h => h.accion === 'crear');

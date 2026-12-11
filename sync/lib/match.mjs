@@ -110,7 +110,7 @@ export function plan(events, { supplier, products, participants, today, ventana 
   const rows = [];
   const add = (accion, ev, extra = {}) => rows.push({
     accion, motivo: '',
-    ...(ev?.porConfirmar ? { fechaPorConfirmar: true } : {}), evento: ev && { id: String(ev.id), name: ev.name, date: ev.date, time: ev.time || '', home: ev.home, away: ev.away, price: ev.price, venue: ev.venue || '', city: ev.city || '' },
+    ...(ev?.porConfirmar ? { fechaPorConfirmar: true } : {}), evento: ev && { id: String(ev.id), name: ev.name, date: ev.date, time: ev.time || '', home: ev.home, away: ev.away, price: ev.price, venue: ev.venue || '', city: ev.city || '', country: ev.country || '' },
     ...extra,
   });
 
