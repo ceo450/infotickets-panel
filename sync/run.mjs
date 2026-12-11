@@ -1,6 +1,9 @@
-// Sincronización de proveedores · Bloque 5 · MODO PRUEBA (no escribe nada en Shopify).
+// Sincronización de proveedores · Bloque 5.
+// Por defecto MODO PRUEBA (no escribe nada en Shopify). Con --escribir aplica los cambios (paso 5).
 //
-//   node run.mjs --proveedor fta                 lee el catálogo desde FTA_CATALOG_URL
+//   node run.mjs --proveedor fta                 lee el catálogo (API de Impact) y deja el informe
+//   node run.mjs --proveedor fta --escribir      además escribe en Shopify (tope: --max 50)
+//   node run.mjs --deshacer informe/deshacer.json   deshace una ejecución
 //   node run.mjs --proveedor fta --xml f.xml     lee un archivo XML local
 //   node run.mjs ... --diagnostico               enseña qué campos trae el XML y cómo se leen
 //   node run.mjs ... --datos carpeta             usa participantes/fichas/suppliers de JSON (pruebas sin Shopify)
@@ -14,6 +17,7 @@ import * as shopify from './lib/shopify.mjs';
 import { plan, resumen, ORDEN, VENTANA_DIAS } from './lib/match.mjs';
 import * as fta from './suppliers/fta.mjs';
 import * as impact from './suppliers/impact.mjs';
+import { preparar, aplicar, revertir } from './lib/escritura.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -71,13 +75,14 @@ async function datosTienda() {
   const dir = opt('datos');
   if (dir && typeof dir === 'string') {
     const j = f => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-    return { participants: j('participants.json'), products: j('products.json'), suppliers: j('suppliers.json') };
+    return { participants: j('participants.json'), products: j('products.json'), suppliers: j('suppliers.json'), rechazadas: new Set() };
   }
   const log = what => n => process.stdout.write(`\r  ${what}: ${n}   `);
   const suppliers = await shopify.loadSuppliers();
   const participants = await shopify.loadParticipants(log('participantes')); console.log();
   const products = await shopify.loadProducts(log('fichas')); console.log();
-  return { participants, products, suppliers };
+  const rechazadas = await shopify.loadRechazadas();
+  return { participants, products, suppliers, rechazadas };
 }
 
 const csvCell = v => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -99,7 +104,7 @@ function escribirInforme(meta, rows) {
 
   const c = resumen(rows);
   const TXT = { crear: 'Crear ficha nueva', enriquecer: 'Añadir el proveedor a una ficha', actualizar: 'Actualizar precio, enlace o fecha', quitar: 'Quitar el proveedor (ya no está en su catálogo)', revisar: 'Revisar (Miquel)', candidato: 'Candidatos (no cumplen la regla)', 'sin cambios': 'Sin cambios', fuera: 'Fuera (no fútbol o ya jugado)' };
-  let md = `## Sincronización ${meta.proveedor} · modo prueba\n\nNo se ha cambiado nada en Shopify.\n\n`;
+  let md = `## Sincronización ${meta.proveedor} · ${meta.escribir ? 'MODO ESCRIBIR' : 'modo prueba'}\n\n${meta.escribir ? 'Cambios aplicados en Shopify: ver «Escritura» al final.' : 'No se ha cambiado nada en Shopify.'}\n\n`;
   md += `- Catálogo: ${meta.origen} · ${meta.eventos} eventos (${meta.futbol} de fútbol)\n- Tienda: ${meta.fichas} fichas activas o en borrador · ${meta.participantes} participantes\n- Cambio USD→EUR: ${meta.cambio}\n- Fecha de hoy: ${meta.hoy} · margen para cambio de fecha: ±${meta.ventana} días\n`;
   if (meta.avisos.length) md += `\n**Avisos**\n${meta.avisos.map(a => `- ${a}`).join('\n')}\n`;
   md += `\n| Acción | Eventos |\n|---|---|\n${ORDEN.map(a => `| ${TXT[a]} | ${c[a] || 0} |`).join('\n')}\n`;
@@ -120,7 +125,36 @@ function escribirInforme(meta, rows) {
   return { md, c };
 }
 
+async function deshacer(archivo) {
+  const d = JSON.parse(fs.readFileSync(archivo, 'utf8'));
+  console.log(`Deshaciendo la ejecución del ${d.fecha}: ${d.campos?.length || 0} fichas cambiadas y ${d.creadas?.length || 0} creadas`);
+  const r = await revertir(d, { gql: shopify.gql, log: console.log });
+  const md = `## ↩️ Deshacer sincronización del ${d.fecha}\n\n- Fichas devueltas o borradores borrados: ${r.ok}\n- Errores: ${r.ko}\n`;
+  console.log(md);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+  if (r.ko) process.exitCode = 1;
+}
+
+function escribirResultado(res, prep) {
+  const out = path.join(DIR, 'informe');
+  fs.writeFileSync(path.join(out, 'deshacer.json'), JSON.stringify(res.deshacer, null, 2));
+  fs.writeFileSync(path.join(out, 'escritura.json'), JSON.stringify({ hechas: res.hechas, errores: res.errores, avisos: prep.avisos, pendientes: prep.pendientes }, null, 2));
+  const n = a => res.hechas.filter(h => h.accion === a).length;
+  let md = `\n## Escritura en Shopify\n\n| Qué | Fichas |\n|---|---|\n| Precio, enlace o fecha actualizados | ${n('actualizar')} |\n| Proveedor añadido | ${n('enriquecer')} |\n| Proveedor quitado | ${n('quitar')} |\n| Fichas nuevas en borrador (aprobar en el panel) | ${n('crear')} |\n| Errores | ${res.errores.length} |\n`;
+  if (prep.avisos.length) md += `\n**Avisos**\n${prep.avisos.map(a => `- ${a}`).join('\n')}\n`;
+  if (res.errores.length) md += `\n**Errores**\n${res.errores.map(e => `- ${e.accion} · ${e.ficha}: ${e.error}`).join('\n')}\n`;
+  const nuevas = res.hechas.filter(h => h.accion === 'crear');
+  if (nuevas.length) md += `\n**Pendientes de aprobar** (pestaña ✅ Aprobar del panel)\n${nuevas.map(h => `- ${h.ficha} · ${h.sku}`).join('\n')}\n`;
+  md += `\nPara deshacer esta ejecución: Actions → Sincronización de proveedores → Run workflow → modo «deshacer» con el número de esta ejecución (${process.env.GITHUB_RUN_ID || 'local'}).\n`;
+  fs.appendFileSync(path.join(out, 'resumen.md'), md);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+  console.log(md);
+  if (res.errores.length) process.exitCode = 1;
+}
+
 (async () => {
+  const des = opt('deshacer');
+  if (des) return deshacer(typeof des === 'string' ? des : path.join(DIR, 'deshacer', 'deshacer.json'));
   const cat = await leerCatalogo();
   const fx = await usdToEur();
   const items = cat.items;
@@ -149,7 +183,7 @@ function escribirInforme(meta, rows) {
     return;
   }
 
-  const { participants, products, suppliers } = await datosTienda();
+  const { participants, products, suppliers, rechazadas } = await datosTienda();
   const supplier = suppliers.find(s => s.handle === P.handle);
   if (!supplier) throw new Error(`No encuentro el Supplier "${P.handle}" en Shopify`);
 
@@ -167,10 +201,19 @@ function escribirInforme(meta, rows) {
   if (!catalogoCompleto) avisos.push('El catálogo no parece completo: no se proponen bajas de proveedor (acción "quitar")');
 
   const hoy = opt('hoy', new Date().toISOString().slice(0, 10));
-  const rows = plan(events, { supplier, products, participants, today: hoy, catalogoCompleto });
-  const meta = { proveedor: supplier.name, origen: cat.origen, eventos: events.length, futbol: futbol.length, fichas: products.length, participantes: participants.length, cambio: fx.rate ? `${fx.rate} (${fx.fuente})` : fx.fuente, hoy, ventana: VENTANA_DIAS, avisos, generado: new Date().toISOString() };
+  const escribir = !!opt('escribir');
+  const rows = plan(events, { supplier, products, participants, today: hoy, catalogoCompleto, rechazadas });
+  const meta = { escribir, proveedor: supplier.name, origen: cat.origen, eventos: events.length, futbol: futbol.length, fichas: products.length, participantes: participants.length, cambio: fx.rate ? `${fx.rate} (${fx.fuente})` : fx.fuente, hoy, ventana: VENTANA_DIAS, avisos, generado: new Date().toISOString() };
   const { md } = escribirInforme(meta, rows);
   console.log(md);
+
+  if (escribir) {
+    if (opt('datos')) throw new Error('--escribir no se puede usar con --datos (datos simulados)');
+    const prep = preparar(rows, { supplier, products, participants, max: +opt('max', 50) || 50 });
+    console.log(`Escribiendo ${prep.ops.length} cambios en Shopify…`);
+    const res = await aplicar(prep.ops, { gql: shopify.gql, log: console.log });
+    escribirResultado(res, prep);
+  }
 })().catch(e => {
   console.error('❌ ' + e.message);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## ❌ Error en la sincronización\n\n${e.message}\n`);

@@ -76,7 +76,7 @@ export function prepareProducts(products, participants) {
   return { idx, byGid };
 }
 
-export function plan(events, { supplier, products, participants, today, ventana = VENTANA_DIAS, catalogoCompleto = true }) {
+export function plan(events, { supplier, products, participants, today, ventana = VENTANA_DIAS, catalogoCompleto = true, rechazadas = new Set() }) {
   const P = supplier.prefijo;
   const kId = `${P}_event_id`, kUrl = `${P}_url`, kPrice = `${P}_price_from`;
   const { idx } = prepareProducts(products, participants);
@@ -181,6 +181,7 @@ export function plan(events, { supplier, products, participants, today, ventana 
     }
 
     // 5) No hay ficha: ¿se crea?
+    if (rechazadas.has(key)) { add('fuera', ev, { ...equipos, motivo: 'ficha rechazada por Miquel en el panel (archivada con la etiqueta "rechazada")' }); continue; }
     const sku = ev.date.replace(/-/g, '') + L.p.codigo + V.p.codigo;
     const propuesta = { sku, matchKey: key, title: V.p.codigo === 'TBDMAXX1' ? L.p.name : `${L.p.name} vs ${V.p.name}`, url: trackUrl(ev.url, supplier, sku), colecciones: [L.p.coleccion, V.p.coleccion].filter(Boolean) };
     // Regla (11 dic): al menos un equipo con colección, o un evento (tipo Final / Evento, p. ej. una despedida);

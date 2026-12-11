@@ -1,7 +1,10 @@
-name: Sincronización de proveedores (prueba)
+name: Sincronización de proveedores
 
-# Bloque 5. De momento solo a mano y en MODO PRUEBA: lee el catálogo del proveedor
-# y Shopify, y deja un informe de lo que haría. No escribe nada en Shopify.
+# Bloque 5. A mano desde Actions → Run workflow (el horario diario llega en el Bloque 7).
+#   prueba    lee el catálogo y Shopify y deja un informe. No cambia nada.
+#   escribir  además aplica los cambios: precios, enlaces, fechas y altas/bajas de proveedor en fichas
+#             existentes; las fichas nuevas quedan en borrador para aprobarlas en el panel.
+#   deshacer  devuelve todo como estaba antes de una ejecución "escribir" (pon su número).
 on:
   workflow_dispatch:
     inputs:
@@ -10,6 +13,19 @@ on:
         type: choice
         default: fta
         options: [fta, ticombo-sondeo]
+      modo:
+        description: 'Modo'
+        type: choice
+        default: prueba
+        options: [prueba, escribir, deshacer]
+      max_cambios:
+        description: 'Tope de cambios por ejecución (modo escribir)'
+        type: string
+        default: '50'
+      ejecucion:
+        description: 'Solo para deshacer: número de la ejecución (sale en su dirección: .../actions/runs/NÚMERO)'
+        type: string
+        default: ''
       diagnostico:
         description: 'Solo enseñar qué campos trae el catálogo (no lee Shopify)'
         type: boolean
@@ -17,18 +33,23 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: sync-proveedores
   cancel-in-progress: false
 
 jobs:
-  prueba:
+  sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: sync
+    env:
+      SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+      SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+      SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -48,22 +69,33 @@ jobs:
         env:
           TICOMBO_API_KEY: ${{ secrets.TICOMBO_API_KEY }}
 
-      - name: Sincronizar (modo prueba)
-        if: inputs.proveedor != 'ticombo-sondeo'
-        run: node run.mjs --proveedor ${{ inputs.proveedor }} ${{ inputs.diagnostico && '--diagnostico' || '' }}
+      - name: Traer el archivo para deshacer
+        if: inputs.modo == 'deshacer'
+        uses: actions/download-artifact@v4
+        with:
+          name: informe-${{ inputs.proveedor }}
+          path: sync/deshacer
+          run-id: ${{ inputs.ejecucion }}
+          github-token: ${{ github.token }}
+
+      - name: Deshacer
+        if: inputs.modo == 'deshacer'
+        run: node run.mjs --deshacer deshacer/deshacer.json
+
+      - name: Sincronizar
+        if: inputs.proveedor != 'ticombo-sondeo' && inputs.modo != 'deshacer'
+        run: node run.mjs --proveedor ${{ inputs.proveedor }} ${{ inputs.diagnostico && '--diagnostico' || '' }} ${{ inputs.modo == 'escribir' && '--escribir --max "$MAX_CAMBIOS"' || '' }}
         env:
-          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
-          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
-          SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
           IMPACT_ACCOUNT_SID: ${{ secrets.IMPACT_ACCOUNT_SID }}
           IMPACT_AUTH_TOKEN: ${{ secrets.IMPACT_AUTH_TOKEN }}
           IMPACT_CATALOGS: ${{ vars.IMPACT_CATALOGS }}
+          MAX_CAMBIOS: ${{ inputs.max_cambios }}
 
       - name: Guardar el informe
-        if: always()
+        if: always() && inputs.modo != 'deshacer'
         uses: actions/upload-artifact@v4
         with:
           name: informe-${{ inputs.proveedor }}
           path: sync/informe
           if-no-files-found: ignore
-          retention-days: 30
+          retention-days: 90

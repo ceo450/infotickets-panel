@@ -109,6 +109,7 @@
   <div class="nav-tab" onclick="showPage('browse-ai')" id="tab-browse-ai">🤖 Browse AI</div>
   <div class="nav-tab" onclick="showPage('participantes')" id="tab-participantes">👥 Participantes</div>
   <div class="nav-tab" onclick="showPage('migracion')" id="tab-migracion">🔄 Migración</div>
+  <div class="nav-tab" onclick="showPage('aprobar')" id="tab-aprobar">✅ Aprobar</div>
 </header>
 <!-- PAGE: PANEL -->
 <div class="page active" id="page-panel">
@@ -259,6 +260,25 @@
     <div id="mg-summary" style="margin-top:10px;font-size:14px"></div>
     <div id="mg-table" style="margin-top:14px"></div>
     <div id="mg-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:260px;overflow:auto;white-space:pre-wrap"></div>
+  </div>
+</div>
+</div>
+<!-- PAGE: APROBAR (Bloque 5, paso 5) -->
+<div class="page" id="page-aprobar">
+<div class="container">
+  <div class="card">
+    <p class="card-title">✅ Fichas nuevas pendientes de aprobar</p>
+    <div class="tip">La sincronización de proveedores (GitHub Actions, modo «escribir») crea las fichas nuevas en <b>borrador</b> con la etiqueta <b>pendiente-aprobacion</b>. Aquí las revisas.<br>
+    <b>Aprobar</b>: la ficha pasa a activa y se publica en la tienda online, con la plantilla de siempre y el botón al proveedor (hasta el lanzamiento).<br>
+    <b>Rechazar</b>: la ficha se archiva con la etiqueta <b>rechazada</b> y la sincronización no la vuelve a proponer. Se puede recuperar desde el admin de Shopify quitándole la etiqueta.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn-secondary" id="ap-load-btn" onclick="apLoad()">🔄 Cargar pendientes</button>
+      <button class="btn-primary" id="ap-ok-btn" onclick="apApply('aprobar')" disabled>✅ Aprobar seleccionadas</button>
+      <button class="btn-secondary" id="ap-ko-btn" onclick="apApply('rechazar')" disabled>🚫 Rechazar seleccionadas</button>
+    </div>
+    <div id="ap-progress" style="margin-top:14px;font-size:13px"></div>
+    <div id="ap-table" style="margin-top:14px"></div>
+    <div id="ap-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:260px;overflow:auto;white-space:pre-wrap"></div>
   </div>
 </div>
 </div>
@@ -1810,6 +1830,79 @@ async function mgDupUndo() {
   mgProg(`↩️ Deshecho · ✅ ${ok} · ❌ ${ko}`);
 }
 // Permisos que tiene de verdad la clave que usa el panel (pide una clave nueva)
+// ══ APROBAR FICHAS NUEVAS (Bloque 5, paso 5) ═══════════════════════════════════
+// Las crea la sincronización en borrador con la etiqueta pendiente-aprobacion.
+let apRows = [];
+const AP_TAG = 'pendiente-aprobacion', AP_RECHAZADA = 'rechazada';
+function apLog(line) { const el = document.getElementById('ap-log'); el.textContent += line + '\n'; el.scrollTop = el.scrollHeight; }
+function apNum(gid) { return String(gid).match(/(\d+)$/)[1]; }
+async function apLoad() {
+  if (!shopifyConfigured()) { alert('Faltan datos de Shopify. Ve a ⚙️ Configuración.'); showPage('config'); return; }
+  const prog = document.getElementById('ap-progress');
+  prog.textContent = '⏳ Leyendo fichas pendientes…';
+  try {
+    const out = []; let after = null;
+    do {
+      const d = await mgGQL(`query($a:String){ products(first:50, after:$a, query:"status:draft AND tag:${AP_TAG}", sortKey:CREATED_AT){ pageInfo{hasNextPage endCursor}
+        nodes{ id title handle tags createdAt onlineStorePreviewUrl variants(first:1){nodes{sku}}
+          dt:metafield(namespace:"my_fields",key:"date_and_time"){value}
+          url:metafield(namespace:"custom",key:"viagogo_url"){value}
+          sup:metafields(namespace:"suppliers", first:30){ nodes{ key value } }
+          collections(first:5){ nodes{ title } } } } }`, { a: after });
+      d.products.nodes.forEach(n => {
+        const sup = Object.fromEntries(n.sup.nodes.map(m => [m.key, m.value]));
+        const precios = Object.entries(sup).filter(([k]) => k.endsWith('_price_from')).map(([k, v]) => { try { const x = JSON.parse(v); return `${k.replace('_price_from','')}: ${Number(x.amount).toFixed(0)} €`; } catch (e) { return ''; } }).filter(Boolean);
+        out.push({ id: n.id, title: n.title, handle: n.handle, tags: n.tags, sku: n.variants.nodes[0]?.sku || '', fecha: (n.dt?.value || '').slice(0, 16).replace('T', ' '),
+          horaPorConfirmar: n.tags.includes('hora-por-confirmar'), url: n.url?.value || '', preview: n.onlineStorePreviewUrl, precios: precios.join(' · '),
+          colecciones: n.collections.nodes.map(c => c.title).filter(t => !/do not delete/i.test(t)).join(', ') });
+      });
+      after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
+    } while (after);
+    apRows = out;
+    apRender();
+    prog.textContent = out.length ? `${out.length} fichas pendientes de aprobar.` : 'No hay fichas pendientes. ✨';
+  } catch (e) { prog.innerHTML = `<div class="error-box">❌ ${mgEsc(e.message)}</div>`; }
+}
+function apRender() {
+  const store = cleanField('shop-store').replace('.myshopify.com', '');
+  document.getElementById('ap-table').innerHTML = !apRows.length ? '' :
+    `<table class="sheet"><tr><th><input type="checkbox" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th>Ficha</th><th>Fecha</th><th>Precio desde</th><th>Colecciones</th><th>Ver</th></tr>` +
+    apRows.map((r, i) => `<tr><td><input type="checkbox" class="ap-chk" data-i="${i}" onchange="apButtons()"></td>
+      <td><b>${mgEsc(r.title)}</b><br><span style="font-size:11px;color:#6e6e73">${mgEsc(r.sku)}</span></td>
+      <td>${mgEsc(r.fecha)}${r.horaPorConfirmar ? '<br><span style="font-size:11px;color:#b45309">hora por confirmar</span>' : ''}</td>
+      <td>${mgEsc(r.precios) || '—'}</td><td style="font-size:12px">${mgEsc(r.colecciones) || '<span style="color:#b45309">ninguna</span>'}</td>
+      <td style="font-size:12px"><a href="https://admin.shopify.com/store/${mgEsc(store)}/products/${apNum(r.id)}" target="_blank">Admin</a>${r.preview ? ` · <a href="${mgEsc(r.preview)}" target="_blank">Vista previa</a>` : ''}${r.url ? ` · <a href="${mgEsc(r.url)}" target="_blank">Proveedor</a>` : ''}</td></tr>`).join('') + '</table>';
+  apButtons();
+}
+function apButtons() {
+  const n = document.querySelectorAll('.ap-chk:checked').length;
+  document.getElementById('ap-ok-btn').disabled = !n; document.getElementById('ap-ko-btn').disabled = !n;
+}
+async function apApply(accion) {
+  const sel = [...document.querySelectorAll('.ap-chk:checked')].map(c => apRows[+c.dataset.i]);
+  if (!sel.length) return;
+  const txt = accion === 'aprobar' ? `¿Aprobar ${sel.length} fichas? Pasan a activas y se publican en la web.` : `¿Rechazar ${sel.length} fichas? Se archivan y no se vuelven a proponer.`;
+  if (!confirm(txt)) return;
+  ['ap-ok-btn','ap-ko-btn','ap-load-btn'].forEach(id => document.getElementById(id).disabled = true);
+  const token = await getShopifyToken(), store = cleanField('shop-store');
+  let ok = 0, ko = 0;
+  for (const r of sel) {
+    const tags = r.tags.filter(t => t !== AP_TAG);
+    const body = accion === 'aprobar'
+      ? { product: { id: +apNum(r.id), status: 'active', published: true, tags: tags.join(', ') } }
+      : { product: { id: +apNum(r.id), status: 'archived', tags: [...tags, AP_RECHAZADA].join(', ') } };
+    try {
+      const url = `${PROXY}/?url=${encodeURIComponent(`https://${store}/admin/api/2024-01/products/${apNum(r.id)}.json`)}&shopify_token=${encodeURIComponent(token)}`;
+      const res = await shopifyFetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(await res.text());
+      ok++; apLog(`${accion === 'aprobar' ? '✅ Aprobada' : '🚫 Rechazada'}: ${r.title}`);
+    } catch (e) { ko++; apLog(`❌ ${r.title}: ${e.message}`); }
+    await sleep(400);
+  }
+  document.getElementById('ap-progress').textContent = `🏁 ${ok} hechas · ${ko} errores. Recargando…`;
+  document.getElementById('ap-load-btn').disabled = false;
+  await apLoad();
+}
 const NEEDED_SCOPES = ['read_products','write_products','read_metaobjects','write_metaobjects','read_metaobject_definitions','read_online_store_navigation','write_online_store_navigation'];
 async function checkScopes() {
   const out = document.getElementById('scopes-result');

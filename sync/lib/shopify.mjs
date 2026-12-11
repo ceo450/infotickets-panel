@@ -68,7 +68,7 @@ export async function loadParticipants(log) {
     const f = fieldsOf(n);
     return {
       id: n.id, name: f.name || '', codigo: (f.codigo || n.handle || '').toUpperCase(),
-      alias: jsonList(f.alias), coleccion: f.coleccion || null, tipo: f.tipo || '', pais: f.pais || '',
+      alias: jsonList(f.alias), coleccion: f.coleccion || null, tipo: f.tipo || '', pais: f.pais || '', ciudad: f.ciudad || '',
     };
   });
 }
@@ -105,4 +105,13 @@ export async function loadProducts(log) {
     date: n.dt?.value || '', comp: n.comp?.value || '',
     suppliers: Object.fromEntries(n.sup.nodes.map(m => [m.key, m.value])),
   }));
+}
+
+// Claves (match_key) de las fichas que Miquel rechazó en el panel: no se vuelven a proponer.
+export async function loadRechazadas() {
+  const nodes = await paged(
+    `query($a:String){ products(first:100, after:$a, query:"status:archived AND tag:rechazada"){ pageInfo{hasNextPage endCursor}
+      nodes{ mk: metafield(namespace:"event", key:"match_key"){ value } } } }`,
+    d => d.products);
+  return new Set(nodes.map(n => n.mk?.value).filter(Boolean));
 }

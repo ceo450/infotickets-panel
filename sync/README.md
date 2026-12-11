@@ -1,7 +1,7 @@
 # Sincronización de proveedores (Bloque 5)
 
 Lee el catálogo de un proveedor, lo casa con las fichas de Shopify y decide qué hacer con cada evento.
-**De momento solo en modo prueba:** no escribe nada en Shopify, solo deja un informe.
+Tres modos: **prueba** (solo informe), **escribir** (aplica los cambios) y **deshacer** (vuelve atrás una ejecución).
 
 ## Qué decide con cada evento
 
@@ -15,9 +15,17 @@ Lee el catálogo de un proveedor, lo casa con las fichas de Shopify y decide qu�
 | quitar | La ficha tiene el proveedor activo, pero su evento ya no está en el catálogo |
 | fuera | No es fútbol (de momento) o ya se jugó |
 
+## Qué escribe en Shopify (modo escribir)
+
+- **actualizar / enriquecer** (automático): `suppliers.<prefijo>_event_id`, `_url` (con canal y SKU), `_price_from` (EUR) y el proveedor en `suppliers.active`. Si cambia la fecha: `my_fields.date_and_time` (con la hora y desfase de la ficha) y `event.match_key`. El SKU y la URL nunca cambian.
+- **quitar** (automático): saca el proveedor de `suppliers.active` (el resto de campos se queda). Freno: si salen más bajas que el 10 % de las fichas con ese proveedor (mínimo 3), no se quita ninguna.
+- **crear**: ficha nueva en **borrador** con la etiqueta `pendiente-aprobacion`, plantilla `viagogo-products` (hasta el lanzamiento) y el enlace del proveedor también en `custom.viagogo_url`, participantes, clave, SKU, colecciones de los dos equipos, país, ciudad y SEO. Se aprueba o rechaza en la pestaña **✅ Aprobar** del panel. Las rechazadas se archivan con la etiqueta `rechazada` y no se vuelven a proponer.
+- Tope de cambios por ejecución (50 por defecto): primero los de fichas existentes, después las nuevas.
+- Cada ejecución guarda `deshacer.json` en el informe: el valor anterior de cada campo y las fichas creadas. El modo **deshacer** lo aplica (los borradores aún sin aprobar se borran; los aprobados no se tocan).
+
 ## Cómo lanzarlo
 
-GitHub → Actions → **Sincronización de proveedores (prueba)** → Run workflow. El resumen sale en la propia ejecución y el informe completo (`informe.csv`, `informe.json`, `resumen.md`) en "Artifacts".
+GitHub → Actions → **Sincronización de proveedores** → Run workflow → elige el modo. El resumen sale en la propia ejecución y el informe completo (`informe.csv`, `informe.json`, `resumen.md`) en "Artifacts".
 
 Secretos necesarios (Settings → Secrets and variables → Actions):
 - `SHOPIFY_CLIENT_ID` y `SHOPIFY_CLIENT_SECRET`: los mismos de la configuración del panel (app Ticombo Panel).
@@ -32,4 +40,4 @@ node run.mjs --xml catalogo.xml --diagnostico         # qué campos trae el XML
 FX_USD_EUR=0.9 node run.mjs --xml test/datos/fta.xml --datos test/datos --hoy 2026-11-30
 ```
 
-Archivos: `lib/match.mjs` (núcleo), `lib/participants.mjs` (equipos y alias), `lib/shopify.mjs` (lectura de Shopify), `suppliers/fta.mjs` (lector de FTA), `run.mjs` (informe).
+Archivos: `lib/match.mjs` (núcleo), `lib/escritura.mjs` (escritura y deshacer), `lib/participants.mjs` (equipos y alias), `lib/shopify.mjs` (lectura de Shopify), `suppliers/fta.mjs` (lector de FTA), `run.mjs` (informe).
