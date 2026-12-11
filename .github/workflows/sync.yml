@@ -9,7 +9,7 @@ on:
         description: 'Proveedor'
         type: choice
         default: fta
-        options: [fta]
+        options: [fta, ticombo-sondeo]
       diagnostico:
         description: 'Solo enseñar qué campos trae el catálogo (no lee Shopify)'
         type: boolean
@@ -42,7 +42,14 @@ jobs:
       - name: Pruebas del núcleo
         run: npm test || (echo "## ❌ Fallan las pruebas del núcleo (ver el paso 'Pruebas del núcleo')" >> $GITHUB_STEP_SUMMARY; exit 1)
 
+      - name: Sondeo de la API de Ticombo (solo lectura)
+        if: inputs.proveedor == 'ticombo-sondeo'
+        run: node sondeo_ticombo.mjs
+        env:
+          TICOMBO_API_KEY: ${{ secrets.TICOMBO_API_KEY }}
+
       - name: Sincronizar (modo prueba)
+        if: inputs.proveedor != 'ticombo-sondeo'
         run: node run.mjs --proveedor ${{ inputs.proveedor }} ${{ inputs.diagnostico && '--diagnostico' || '' }}
         env:
           SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
