@@ -54,3 +54,9 @@ export function aISO(valor) {
 }
 
 export const esISO = v => /^[A-Z]{2}$/.test(String(v || '')) && aISO(v) === v;
+
+// Países del desplegable de custom.country en Shopify (128 como máximo, decidido el 14 dic).
+// Si un proveedor trae un país que no está aquí, la ficha se queda sin país (Shopify rechazaría el valor)
+// y hay que añadirlo al desplegable en Shopify y a esta lista. Guía con los nombres: hoja PAISES_ISO, pestaña Guía.
+export const PERMITIDOS = new Set(['AD', 'AE', 'AL', 'AM', 'AO', 'AR', 'AT', 'AU', 'AZ', 'BA', 'BD', 'BE', 'BG', 'BH', 'BO', 'BR', 'BS', 'BY', 'CA', 'CH', 'CI', 'CL', 'CM', 'CN', 'CO', 'CR', 'CU', 'CY', 'CZ', 'DE', 'DK', 'DO', 'DZ', 'EC', 'EE', 'EG', 'ES', 'ET', 'FI', 'FJ', 'FO', 'FR', 'GB', 'GE', 'GH', 'GI', 'GR', 'GT', 'HK', 'HN', 'HR', 'HU', 'ID', 'IE', 'IL', 'IN', 'IQ', 'IR', 'IS', 'IT', 'JM', 'JO', 'JP', 'KE', 'KR', 'KW', 'KZ', 'LB', 'LI', 'LK', 'LT', 'LU', 'LV', 'MA', 'MC', 'MD', 'ME', 'MK', 'MN', 'MO', 'MT', 'MU', 'MX', 'MY', 'NG', 'NI', 'NL', 'NO', 'NP', 'NZ', 'OM', 'PA', 'PE', 'PG', 'PH', 'PK', 'PL', 'PR', 'PT', 'PY', 'QA', 'RO', 'RS', 'RU', 'RW', 'SA', 'SE', 'SG', 'SI', 'SK', 'SM', 'SN', 'SV', 'TH', 'TN', 'TR', 'TT', 'TW', 'TZ', 'UA', 'US', 'UY', 'UZ', 'VA', 'VE', 'VN', 'XK', 'ZA']);
+export const paisPermitido = v => { const cc = aISO(v); return PERMITIDOS.has(cc) ? cc : ''; };

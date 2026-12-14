@@ -1,7 +1,7 @@
 // Pruebas del Bloque 6: países a ISO y reglas de colección por participantes (npm test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aISO } from '../lib/paises.mjs';
+import { aISO, PERMITIDOS, paisPermitido } from '../lib/paises.mjs';
 import { planPaises, planColecciones } from '../lib/normalizar.mjs';
 
 test('aISO: nombres, códigos y casos raros de las fichas', () => {
@@ -54,4 +54,11 @@ test('planColecciones: solo añade donde es seguro', () => {
     'Celta Tickets': 'añadir', 'Atalanta BC Tickets': 'añadir', 'Leicester Tickets': 'crear regla', 'Sabah FC Champions League Tickets': 'revisar',
     'Celta B Tickets': 'añadir', 'River Plate Tickets': 'ya hecha', c9: 'revisar',
   });
+});
+
+test('desplegable: 128 países y fuera de lista se queda vacío', () => {
+  assert.equal(PERMITIDOS.size, 128);
+  assert.equal(paisPermitido('Spain'), 'ES');
+  assert.equal(paisPermitido('Uruguay'), 'UY');
+  assert.equal(paisPermitido('Tonga'), '');
 });

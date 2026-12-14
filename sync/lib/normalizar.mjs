@@ -7,7 +7,7 @@
 //    depender del título. Probado a mano el 14 dic con Celta Tickets (14 → 24 fichas). Las colecciones manuales
 //    (fichas elegidas a mano) también reciben la regla y conservan sus fichas; las vacías reciben una fuente nueva.
 
-import { aISO } from './paises.mjs';
+import { aISO, PERMITIDOS } from './paises.mjs';
 
 // ---------- Países ----------
 // products: [{ id, title, status, country }]
@@ -17,6 +17,7 @@ export function planPaises(products) {
     if (!antes) return { ...p, antes, despues: '', accion: 'sin país' };
     const iso = aISO(antes);
     if (!iso || iso === 'XX') return { ...p, antes, despues: '', accion: 'desconocido' };
+    if (!PERMITIDOS.has(iso)) return { ...p, antes, despues: iso, accion: 'fuera del desplegable' };
     if (iso === antes) return { ...p, antes, despues: iso, accion: 'ya ISO' };
     return { ...p, antes, despues: iso, accion: 'cambiar' };
   });

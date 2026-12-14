@@ -11,7 +11,7 @@
 // deshacer.json con el valor anterior de cada campo tocado y las fichas creadas.
 
 import { norm } from './participants.mjs';
-import { aISO } from './paises.mjs';
+import { paisPermitido } from './paises.mjs';
 
 export const ETIQUETA_PENDIENTE = 'pendiente-aprobacion';
 export const ETIQUETA_RECHAZADA = 'rechazada';
@@ -28,7 +28,7 @@ export const desfase = () => DESFASE;
 const paisDe = p => (p?.pais || (p?.codigo || '').slice(5, 7) || '').toUpperCase();
 const bandera = cc => (/^[A-Z]{2}$/.test(cc) && cc !== 'XX' ? cc.replace(/./g, c => String.fromCodePoint(127397 + c.charCodeAt(0))) : '');
 // País siempre en código ISO (decidido el 14 dic, Bloque 6): la tarjeta pinta la bandera con él
-const paisISO = v => { const cc = aISO(v); return cc && cc !== 'XX' ? cc : ''; };
+const paisISO = v => paisPermitido(v); // solo países del desplegable de Shopify
 const slug = s => norm(s).replace(/\s+/g, '-');
 const dinero = n => JSON.stringify({ amount: Number(n).toFixed(2), currency_code: 'EUR' });
 const lista = v => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
