@@ -63,21 +63,28 @@ test('desplegable: 128 países y fuera de lista se queda vacío', () => {
   assert.equal(paisPermitido('Tonga'), '');
 });
 
-test('inventarioCompeticiones: agrupa, propone colección de liga y marca parecidas', () => {
+test('inventarioCompeticiones: elige la colección que mejor encaja (también manual) y no la de ciudad', () => {
+  const P = (title, comp, cols, futbol = true) => ({ title, comp, futbol, cols });
   const products = [
-    { title: 'River vs Boca Argentine Primera División 🇦🇷', comp: 'Liga Profesional', futbol: true },
-    { title: 'Racing vs Lanus Argentine Primera División 🇦🇷', comp: 'Liga Profesional', futbol: true },
-    { title: 'Köln vs Mainz Tickets', comp: 'Bundesliga', futbol: true },
-    { title: 'Köln vs Mainz 2 Tickets', comp: 'bundesliga ', futbol: true },
-    { title: '2hollis - Paris', comp: 'Concerts', futbol: false },
+    P('Real Madrid vs Getafe', 'La Liga', ['liga', 'madrid']),
+    P('Getafe vs Sevilla', 'La Liga', ['liga', 'madrid']),
+    P('Betis vs Celta', 'La Liga', ['liga']),
+    P('Real Madrid vs Juventus', 'Champions League', ['ucl', 'madrid']),
+    P('Rosalía - Madrid', 'pop', ['madrid'], false),
+    P('Köln vs Mainz', 'Bundesliga', ['eq-koln']),
+    P('Köln vs Mainz 2', 'bundesliga ', []),
   ];
   const cols = [
-    { id: 'c1', title: 'Liga Profesional Argentina Tickets', valores: ['Argentine Primera División'] },
-    { id: 'c2', title: 'River Plate Tickets', valores: ['river vs'] },
+    { id: 'liga', title: 'La Liga Tickets', tipo: 'manual', valores: [] },
+    { id: 'madrid', title: 'Madrid Tickets', tipo: 'automática', valores: ['real madrid cf vs'] },
+    { id: 'ucl', title: 'Champions League Tickets', tipo: 'automática', valores: ['Champions League'] },
+    { id: 'eq-koln', title: 'FC Köln Tickets', tipo: 'automática', valores: ['köln vs'] },
   ];
-  const f = Object.fromEntries(inventarioCompeticiones(products, cols, new Set(['c2'])).map(x => [x.competicion, x]));
-  assert.equal(f['Liga Profesional'].coleccion, 'Liga Profesional Argentina Tickets');
-  assert.equal(f['Liga Profesional'].cobertura, 100);
-  assert.equal(f['Concerts'].coleccion, '');
+  const f = Object.fromEntries(inventarioCompeticiones(products, cols, new Set(['eq-koln'])).map(x => [x.competicion, x]));
+  assert.equal(f['La Liga'].coleccion, 'La Liga Tickets');
+  assert.equal(f['La Liga'].tipo, 'manual');
+  assert.equal(f['La Liga'].cobertura, 100);
+  assert.equal(f['Champions League'].coleccion, 'Champions League Tickets');
+  assert.equal(f['Bundesliga'].coleccion, '');
   assert.deepEqual(f['Bundesliga'].parecidas, ['bundesliga']);
 });

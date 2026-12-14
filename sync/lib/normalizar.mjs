@@ -78,36 +78,41 @@ export const condicionParticipantes = (definitionId, valores) => ({
 export { TIPO_PARTICIPANTES };
 
 // ---------- Competiciones (inventario, solo lectura) ----------
-// products: [{ title, comp, futbol }] · colecciones: [{ id, title, valores: [textos de sus reglas por título] }]
+// products: [{ title, comp, futbol, cols: [ids de sus colecciones] }]
+// colecciones: [{ id, title, tipo: 'automática'|'manual', valores: [textos de sus reglas por título] }]
 // equipos: Set de ids de colecciones enlazadas desde Participant (no son de liga)
+// Para cada competición se propone la colección que mejor encaja con sus fichas (manual o automática):
+// la que más fichas suyas tiene y menos de otras (índice de Jaccard), así no ganan colecciones de ciudad
+// ni colecciones generales. Cobertura = % de las fichas de la competición que ya están en esa colección.
 const bajo = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export function inventarioCompeticiones(products, colecciones, equipos = new Set()) {
+  const porId = new Map(colecciones.map(c => [c.id, c]));
+  const tam = new Map();
+  for (const p of products) for (const id of p.cols || []) tam.set(id, (tam.get(id) || 0) + 1);
   const grupos = new Map();
   for (const p of products) {
     const k = String(p.comp || '').trim() || '(sin competición)';
     if (!grupos.has(k)) grupos.set(k, []);
     grupos.get(k).push(p);
   }
-  const candidatas = colecciones.filter(c => !equipos.has(c.id) && c.valores.length);
   const filas = [];
   for (const [comp, ps] of grupos) {
+    const cuenta = new Map();
+    for (const p of ps) for (const id of p.cols || []) if (!equipos.has(id) && porId.has(id)) cuenta.set(id, (cuenta.get(id) || 0) + 1);
     let mejor = null;
-    for (const c of candidatas) {
-      const vals = c.valores.map(bajo);
-      const dentro = ps.filter(p => vals.some(v => bajo(p.title).includes(v))).length;
-      if (!dentro) continue;
-      const cobertura = dentro / ps.length;
-      // a igualdad de cobertura, la colección más específica (menos texto en común con otras competiciones)
-      if (!mejor || cobertura > mejor.cobertura) mejor = { coleccion: c.title, id: c.id, regla: c.valores.join(' | '), cobertura, dentro };
+    for (const [id, dentro] of cuenta) {
+      const jac = dentro / (ps.length + tam.get(id) - dentro);
+      if (!mejor || jac > mejor.jac) mejor = { id, dentro, jac };
     }
+    const c = mejor && porId.get(mejor.id);
     filas.push({
       competicion: comp, fichas: ps.length, futbol: ps.filter(p => p.futbol).length,
       ejemplos: ps.slice(0, 3).map(p => p.title),
-      coleccion: mejor?.coleccion || '', coleccionId: mejor?.id || '', regla: mejor?.regla || '',
-      cobertura: mejor ? Math.round(mejor.cobertura * 100) : 0,
+      coleccion: c?.title || '', coleccionId: c?.id || '', tipo: c?.tipo || '', regla: c ? (c.valores.join(' | ') || '(elegidas a mano)') : '',
+      cobertura: mejor ? Math.round(mejor.dentro / ps.length * 100) : 0,
+      ajenas: mejor ? tam.get(mejor.id) - mejor.dentro : 0,
     });
   }
-  // parecidas: mismo nombre sin acentos, espacios ni mayúsculas, o una contenida en otra
   const clave = s => bajo(s).replace(/[^a-z0-9]/g, '');
   for (const f of filas) {
     const k = clave(f.competicion);

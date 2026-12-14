@@ -148,27 +148,31 @@ async function colecciones() {
 async function competiciones() {
   const products = []; let after = null;
   do {
-    const d = await gql(`query($a:String){ products(first:250, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
-      nodes{ title c: metafield(namespace:"custom", key:"competicion"){ value } p: metafield(namespace:"event", key:"participants"){ value } } } }`, { a: after });
-    products.push(...d.products.nodes.map(n => ({ title: n.title, comp: n.c?.value || '', futbol: !!n.p?.value })));
+    // 25 fichas por página con hasta 30 colecciones cada una: así la consulta no pasa del coste máximo de Shopify
+    const d = await gql(`query($a:String){ products(first:25, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
+      nodes{ title c: metafield(namespace:"custom", key:"competicion"){ value } p: metafield(namespace:"event", key:"participants"){ value }
+        collections(first:30){ nodes{ id } } } } }`, { a: after }, V2026);
+    products.push(...d.products.nodes.map(n => ({ title: n.title, comp: n.c?.value || '', futbol: !!n.p?.value, cols: n.collections.nodes.map(c => c.id) })));
     after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
   } while (after);
   const cols = []; after = null;
   do {
-    const d = await gql(`query($a:String){ collections(first:100, after:$a, query:"collection_type:smart"){ pageInfo{ hasNextPage endCursor }
-      nodes{ id title sources{ ... on CollectionConditionsSource{ inclusion{ conditions{ ... on CollectionSourceInclusionConditionProductTitle{ values } } } } } } } }`, { a: after }, V2026);
-    cols.push(...d.collections.nodes.map(c => ({ id: c.id, title: c.title,
-      valores: (c.sources || []).flatMap(s => (s.inclusion?.conditions || []).flatMap(x => x.values || [])) })));
+    const d = await gql(`query($a:String){ collections(first:100, after:$a){ pageInfo{ hasNextPage endCursor }
+      nodes{ id title sources{ ... on CollectionConditionsSource{ inclusion{ conditions{ __typename ... on CollectionSourceInclusionConditionProductTitle{ values } } } } } } } }`, { a: after }, V2026);
+    cols.push(...d.collections.nodes.map(c => {
+      const conds = (c.sources || []).flatMap(s => s.inclusion?.conditions || []);
+      return { id: c.id, title: c.title, tipo: conds.length ? 'automática' : 'manual', valores: conds.flatMap(x => x.values || []) };
+    }));
     after = d.collections.pageInfo.hasNextPage ? d.collections.pageInfo.endCursor : null;
   } while (after);
   const equipos = new Set((await loadParticipants()).map(p => p.coleccion).filter(Boolean));
   const filas = inventarioCompeticiones(products, cols, equipos);
   guardar('informe.json', { tarea: 'competiciones', fichas: products.length, filas });
-  guardar('informe.csv', csv(['Competición', 'Fichas', 'De fútbol (con equipos)', 'Colección de liga propuesta', 'Regla actual (título contiene)', 'Cobertura %', 'Parecidas', 'Ejemplos', 'ID colección'],
-    filas.map(f => [f.competicion, f.fichas, f.futbol, f.coleccion, f.regla, f.cobertura, f.parecidas.join(' / '), f.ejemplos.join(' / '), f.coleccionId])));
+  guardar('informe.csv', csv(['Competición', 'Fichas', 'De fútbol (con equipos)', 'Colección que mejor encaja', 'Tipo de colección', 'Regla actual (título contiene)', '% de sus fichas que ya están en la colección', 'Fichas de otras competiciones en esa colección', 'Parecidas', 'Ejemplos', 'ID colección'],
+    filas.map(f => [f.competicion, f.fichas, f.futbol, f.coleccion, f.tipo, f.regla, f.cobertura, f.ajenas, f.parecidas.join(' / '), f.ejemplos.join(' / '), f.coleccionId])));
   let md = `## Competiciones (inventario, no cambia nada)\n\nFichas activas y en borrador: **${products.length}** · competiciones distintas: **${filas.length}** · sin colección de liga encontrada: **${filas.filter(f => !f.coleccion).length}**\n\n`;
-  md += `| Competición | Fichas | Fútbol | Colección propuesta | Cobertura | Parecidas |\n|---|---|---|---|---|---|\n`;
-  md += filas.map(f => `| ${f.competicion} | ${f.fichas} | ${f.futbol} | ${f.coleccion || '—'} | ${f.coleccion ? f.cobertura + ' %' : ''} | ${f.parecidas.join(', ')} |`).join('\n') + '\n';
+  md += `| Competición | Fichas | Con equipos | Colección que mejor encaja | Tipo | Ya dentro | De otras competiciones |\n|---|---|---|---|---|---|---|\n`;
+  md += filas.map(f => `| ${f.competicion} | ${f.fichas} | ${f.futbol} | ${f.coleccion || '—'} | ${f.tipo} | ${f.coleccion ? f.cobertura + ' %' : ''} | ${f.coleccion ? f.ajenas : ''} |`).join('\n') + '\n';
   resumen(md);
 }
 
