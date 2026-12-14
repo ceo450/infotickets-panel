@@ -110,6 +110,7 @@
   <div class="nav-tab" onclick="showPage('participantes')" id="tab-participantes">👥 Participantes</div>
   <div class="nav-tab" onclick="showPage('migracion')" id="tab-migracion">🔄 Migración</div>
   <div class="nav-tab" onclick="showPage('aprobar')" id="tab-aprobar">✅ Aprobar</div>
+  <div class="nav-tab" onclick="showPage('paises'); paLoad()" id="tab-paises">🌍 Países</div>
 </header>
 <!-- PAGE: PANEL -->
 <div class="page active" id="page-panel">
@@ -260,6 +261,31 @@
     <div id="mg-summary" style="margin-top:10px;font-size:14px"></div>
     <div id="mg-table" style="margin-top:14px"></div>
     <div id="mg-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:260px;overflow:auto;white-space:pre-wrap"></div>
+  </div>
+</div>
+</div>
+<!-- PAGE: PAÍSES (Bloque 6, 14 dic) -->
+<div class="page" id="page-paises">
+<div class="container">
+  <div class="card">
+    <p class="card-title">🌍 Países del desplegable «Country»</p>
+    <div class="tip">El campo <b>Country</b> de las fichas es un desplegable en Shopify con los códigos ISO (ES, GB, US…), como máximo 128 (límite de Shopify).
+    La sincronización lee esta lista de Shopify cada vez: si un proveedor trae un país que no está, la ficha se queda sin país (en Productos, filtro Country vacío).<br>
+    <b>Añadir</b>: la lista solo muestra los países que faltan. <b>Quitar</b>: solo los que están; no deja quitar uno que usen fichas.<br>
+    Nombres y códigos: pestaña Guía de la hoja PAISES_ISO (Infotickets HQ).</div>
+    <div id="pa-estado" style="margin:8px 0">Pulsa «Cargar» para leer la lista de Shopify.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <button class="btn-secondary" onclick="paLoad()">🔄 Cargar</button>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <select id="pa-anadir" style="min-width:260px"><option value="">— País para añadir —</option></select>
+      <button class="btn-primary" id="pa-anadir-btn" onclick="paCambiar('anadir')" disabled>＋ Añadir</button>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <select id="pa-quitar" style="min-width:260px"><option value="">— País para quitar —</option></select>
+      <button class="btn-secondary" id="pa-quitar-btn" onclick="paCambiar('quitar')" disabled>－ Quitar</button>
+    </div>
+    <div id="pa-msg" style="margin-top:10px"></div>
   </div>
 </div>
 </div>
@@ -1957,6 +1983,65 @@ function mgCSV() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
   a.download = `migracion_analisis_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+}
+
+// ── PAÍSES (Bloque 6, 14 dic): desplegable custom.country en Shopify ─────────
+const PA_MAX = 128;
+const PA_NO_PAISES = new Set(['DD','CS','YU','FX','SU','ZR','TP','BU','NT','AN','UK','EU','EZ','UN','QO','XA','XB','AC','CP','DG','EA','IC','TA','XX']);
+let paLista = [], paDefId = null;
+function paTodos() {
+  const es = new Intl.DisplayNames(['es'], { type: 'region' }), vistos = new Set(), out = [];
+  for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
+    const cc = String.fromCharCode(a, b);
+    if (PA_NO_PAISES.has(cc)) continue;
+    let n; try { n = es.of(cc); } catch (e) { continue; }
+    if (!n || n === cc || vistos.has(n)) continue;
+    vistos.add(n); out.push({ codigo: cc, nombre: n });
+  }
+  return out.sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+}
+async function paLoad() {
+  const est = document.getElementById('pa-estado');
+  if (!shopifyConfigured()) { est.innerHTML = '<div class="error-box">Configura Shopify primero (pestaña Configuración)</div>'; return; }
+  est.textContent = 'Leyendo Shopify…';
+  try {
+    const d = await shopifyGraphQL(`{ metafieldDefinitions(first:1, ownerType:PRODUCT, namespace:"custom", key:"country"){ nodes{ id validations{ name value } } } }`);
+    const def = d.metafieldDefinitions.nodes[0];
+    if (!def) throw new Error('No existe el campo custom.country');
+    paDefId = def.id;
+    const v = def.validations.find(x => x.name === 'choices');
+    paLista = v ? JSON.parse(v.value) : [];
+    const dentro = new Set(paLista), todos = paTodos();
+    const opt = p => `<option value="${p.codigo}">${p.codigo} - ${p.nombre}</option>`;
+    document.getElementById('pa-anadir').innerHTML = '<option value="">— País para añadir —</option>' + todos.filter(p => !dentro.has(p.codigo)).map(opt).join('');
+    document.getElementById('pa-quitar').innerHTML = '<option value="">— País para quitar —</option>' + todos.filter(p => dentro.has(p.codigo)).map(opt).join('');
+    document.getElementById('pa-anadir-btn').disabled = paLista.length >= PA_MAX;
+    document.getElementById('pa-quitar-btn').disabled = false;
+    est.innerHTML = `<b>${paLista.length}</b> de ${PA_MAX} países en el desplegable` + (paLista.length >= PA_MAX ? ' · <b>lleno</b>: quita uno que no se use para poder añadir otro' : '');
+  } catch (e) { est.innerHTML = `<div class="error-box">❌ ${e.message}</div>`; }
+}
+async function paCambiar(accion) {
+  const sel = document.getElementById(accion === 'anadir' ? 'pa-anadir' : 'pa-quitar'), cc = sel.value, msg = document.getElementById('pa-msg');
+  if (!cc) { msg.innerHTML = '<div class="error-box">Elige un país de la lista</div>'; return; }
+  const nombre = sel.options[sel.selectedIndex].text;
+  msg.textContent = 'Guardando…';
+  try {
+    let nueva;
+    if (accion === 'anadir') {
+      if (paLista.length >= PA_MAX) throw new Error(`El desplegable ya tiene ${PA_MAX} países (máximo de Shopify)`);
+      nueva = [...new Set([...paLista, cc])].sort();
+    } else {
+      const n = await shopifyGraphQL(`query($q:String!){ productsCount(query:$q, limit:null){ count } }`, { q: `metafields.custom.country:"${cc}"` });
+      if (n.productsCount.count) throw new Error(`${n.productsCount.count} fichas usan ${cc}: no se puede quitar`);
+      if (!confirm(`¿Quitar ${nombre} del desplegable?`)) { msg.textContent = ''; return; }
+      nueva = paLista.filter(c => c !== cc);
+    }
+    const d = await shopifyGraphQL(`mutation($v:String!){ metafieldDefinitionUpdate(definition:{ namespace:"custom", key:"country", ownerType:PRODUCT, validations:[{ name:"choices", value:$v }] }){ userErrors{ field message } } }`, { v: JSON.stringify(nueva) });
+    const err = d.metafieldDefinitionUpdate.userErrors;
+    if (err.length) throw new Error(err.map(e => e.message).join('; '));
+    msg.innerHTML = `<div class="success-box">✅ ${nombre} ${accion === 'anadir' ? 'añadido' : 'quitado'}. Ya sale (o deja de salir) en el campo Country de las fichas.</div>`;
+    await paLoad();
+  } catch (e) { msg.innerHTML = `<div class="error-box">❌ ${e.message}</div>`; }
 }
 </script>
 </body>

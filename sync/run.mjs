@@ -10,6 +10,7 @@
 //
 // Deja el informe en sync/informe/: informe.json, informe.csv y resumen.md.
 
+import { cargarPermitidos } from './lib/paises.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,6 +80,7 @@ async function datosTienda() {
   }
   const log = what => n => process.stdout.write(`\r  ${what}: ${n}   `);
   const suppliers = await shopify.loadSuppliers();
+  await cargarPermitidos(shopify.gql); // países del desplegable de Shopify (14 dic)
   const participants = await shopify.loadParticipants(log('participantes')); console.log();
   const products = await shopify.loadProducts(log('fichas')); console.log();
   const rechazadas = await shopify.loadRechazadas();

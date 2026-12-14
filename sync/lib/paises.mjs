@@ -56,7 +56,36 @@ export function aISO(valor) {
 export const esISO = v => /^[A-Z]{2}$/.test(String(v || '')) && aISO(v) === v;
 
 // Países del desplegable de custom.country en Shopify (128 como máximo, decidido el 14 dic).
-// Si un proveedor trae un país que no está aquí, la ficha se queda sin país (Shopify rechazaría el valor)
-// y hay que añadirlo al desplegable en Shopify y a esta lista. Guía con los nombres: hoja PAISES_ISO, pestaña Guía.
+// La lista buena vive SOLO en Shopify: la sincronización la lee al empezar (cargarPermitidos). Esta copia
+// solo se usa si no se puede leer. Para añadir o quitar países: pestaña «🌍 Países» del panel.
+// Si un proveedor trae un país que no está, la ficha se queda sin país (Shopify rechazaría el valor).
 export const PERMITIDOS = new Set(['AD', 'AE', 'AL', 'AM', 'AO', 'AR', 'AT', 'AU', 'AZ', 'BA', 'BD', 'BE', 'BG', 'BH', 'BO', 'BR', 'BS', 'BY', 'CA', 'CH', 'CI', 'CL', 'CM', 'CN', 'CO', 'CR', 'CU', 'CY', 'CZ', 'DE', 'DK', 'DO', 'DZ', 'EC', 'EE', 'EG', 'ES', 'ET', 'FI', 'FJ', 'FO', 'FR', 'GB', 'GE', 'GH', 'GI', 'GR', 'GT', 'HK', 'HN', 'HR', 'HU', 'ID', 'IE', 'IL', 'IN', 'IQ', 'IR', 'IS', 'IT', 'JM', 'JO', 'JP', 'KE', 'KR', 'KW', 'KZ', 'LB', 'LI', 'LK', 'LT', 'LU', 'LV', 'MA', 'MC', 'MD', 'ME', 'MK', 'MN', 'MO', 'MT', 'MU', 'MX', 'MY', 'NG', 'NI', 'NL', 'NO', 'NP', 'NZ', 'OM', 'PA', 'PE', 'PG', 'PH', 'PK', 'PL', 'PR', 'PT', 'PY', 'QA', 'RO', 'RS', 'RU', 'RW', 'SA', 'SE', 'SG', 'SI', 'SK', 'SM', 'SN', 'SV', 'TH', 'TN', 'TR', 'TT', 'TW', 'TZ', 'UA', 'US', 'UY', 'UZ', 'VA', 'VE', 'VN', 'XK', 'ZA']);
 export const paisPermitido = v => { const cc = aISO(v); return PERMITIDOS.has(cc) ? cc : ''; };
+
+export const MAX_DESPLEGABLE = 128;
+const Q_DEF = `{ metafieldDefinitions(first:1, ownerType:PRODUCT, namespace:"custom", key:"country"){ nodes{ id validations{ name value } } } }`;
+
+// Lee de Shopify los países del desplegable
+export async function leerDesplegable(gql) {
+  const def = (await gql(Q_DEF)).metafieldDefinitions.nodes[0];
+  if (!def) throw new Error('No existe la definición custom.country');
+  const v = def.validations.find(x => x.name === 'choices');
+  return v ? JSON.parse(v.value) : [];
+}
+
+// Sustituye la copia local por la lista de Shopify. Si falla, se queda la copia y avisa.
+export async function cargarPermitidos(gql, log = console.log) {
+  try {
+    const lista = await leerDesplegable(gql);
+    if (!lista.length) throw new Error('el desplegable está vacío');
+    PERMITIDOS.clear(); lista.forEach(c => PERMITIDOS.add(c));
+    log(`Países del desplegable de Shopify: ${PERMITIDOS.size}`);
+  } catch (e) { log(`⚠️ No se ha podido leer el desplegable de países (${e.message}); se usa la copia del código`); }
+}
+
+// Todos los países (código + nombre en español), para el desplegable del workflow
+export function todosLosPaises() {
+  const es = new Intl.DisplayNames(['es'], { type: 'region' });
+  return [...VALIDOS].filter(c => c !== 'XX').map(c => ({ codigo: c, nombre: es.of(c) }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}

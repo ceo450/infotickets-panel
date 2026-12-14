@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gql, loadParticipants } from './lib/shopify.mjs';
+import { cargarPermitidos } from './lib/paises.mjs';
 import { planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES } from './lib/normalizar.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -47,6 +48,7 @@ async function cargarFichas() {
 }
 
 async function paises() {
+  await cargarPermitidos(gql);
   const fichas = await cargarFichas();
   const { filas, porValor } = planPaises(fichas);
   const n = a => filas.filter(f => f.accion === a).length;
