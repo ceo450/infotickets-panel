@@ -38,6 +38,7 @@ test('planColecciones: solo añade donde es seguro', () => {
     { id: 'p5', name: 'River', codigo: 'RIVMAAR1', coleccion: 'c5' },
     { id: 'p6', name: 'Sin colección', codigo: 'XXXMAES1', coleccion: null },
     { id: 'p7', name: 'Perdido', codigo: 'PERMAES1', coleccion: 'c9' },
+    { id: 'p8', name: 'Leicester', codigo: 'LEIMAGB1', coleccion: 'c8' },
   ];
   const cols = new Map([
     ['c1', col('c1', 'Celta Tickets', 'ALL', [titulo])],
@@ -45,11 +46,12 @@ test('planColecciones: solo añade donde es seguro', () => {
     ['c3', col('c3', 'Sabah FC Champions League Tickets', 'ALL', [titulo, titulo])],
     ['c4', col('c4', 'Celta B Tickets', 'ANY', [titulo, titulo])],
     ['c5', col('c5', 'River Plate Tickets', 'ANY', [titulo, { __typename: 'CollectionSourceInclusionConditionMetafieldMetaobjectList', id: 'x', definition: { id: DEF }, values: [{ id: 'p5' }] }])],
+    ['c8', { id: 'c8', title: 'Leicester Tickets', sources: [] }],
     ['c9', null],
   ]);
   const r = Object.fromEntries(planColecciones(participants, cols, DEF).map(f => [f.titulo || f.coleccionId, f.accion]));
   assert.deepEqual(r, {
-    'Celta Tickets': 'añadir', 'Atalanta BC Tickets': 'revisar', 'Sabah FC Champions League Tickets': 'revisar',
+    'Celta Tickets': 'añadir', 'Atalanta BC Tickets': 'añadir', 'Leicester Tickets': 'crear regla', 'Sabah FC Champions League Tickets': 'revisar',
     'Celta B Tickets': 'añadir', 'River Plate Tickets': 'ya hecha', c9: 'revisar',
   });
 });

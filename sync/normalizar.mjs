@@ -110,23 +110,30 @@ async function colecciones() {
   guardar('informe.json', { tarea: 'colecciones', escribir, filas });
   guardar('informe.csv', csv(['Colección', 'Equipos', 'Acción', 'Motivo', 'ID'], filas.map(f => [f.titulo, f.equipos.join(' / '), f.accion, f.motivo || '', f.coleccionId])));
   let md = `## Colecciones de equipo por participantes (${escribir ? 'ESCRIBIR' : 'prueba'})\n\n`;
-  md += `Colecciones enlazadas desde equipos: **${filas.length}** · a cambiar **${n('añadir')}** · ya hechas **${n('ya hecha')}** · para revisar **${n('revisar')}**\n\n`;
+  md += `Colecciones enlazadas desde equipos: **${filas.length}** · a cambiar **${n('añadir') + n('crear regla')}** (${n('crear regla')} vacías, con fuente nueva) · ya hechas **${n('ya hecha')}** · para revisar **${n('revisar')}**\n\n`;
   const rev = filas.filter(f => f.accion === 'revisar');
   if (rev.length) md += `### Para revisar (no se tocan)\n\n` + rev.map(f => `- ${f.titulo || f.coleccionId} — ${f.equipos.join(' / ')}: ${f.motivo}`).join('\n') + '\n\n';
   if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada. Lista completa en informe.csv._\n'); return; }
 
   const deshacer = { tarea: 'colecciones', fecha: new Date().toISOString(), colecciones: [] };
   let ok = 0, ko = 0;
-  for (const f of filas.filter(x => x.accion === 'añadir').slice(0, max)) {
+  for (const f of filas.filter(x => x.accion === 'añadir' || x.accion === 'crear regla').slice(0, max)) {
     try {
+      const cond = condicionParticipantes(defId, f.valores);
+      const cambio = f.accion === 'crear regla'
+        ? { sourcesToCreate: [{ source: { title: 'Participantes', targetType: 'PRODUCTS', inclusion: { matchType: 'ANY', conditions: [cond] } } }] }
+        : { sourcesToUpdate: [{ condition: { id: f.sourceId, inclusion: { matchType: 'ANY', conditionsToCreate: [cond] } } }] };
       const d = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ collection{ ${COL} } userErrors{ field message } } }`, {
-        c: { id: f.coleccionId, sourcesToUpdate: [{ condition: { id: f.sourceId, inclusion: { matchType: 'ANY', conditionsToCreate: [condicionParticipantes(defId, f.valores)] } } }] },
+        c: { id: f.coleccionId, ...cambio },
       }, V2026);
       const r = d.collectionUpdate;
       if (r.userErrors?.length) throw new Error(r.userErrors.map(e => e.message).join('; '));
-      const src = r.collection.sources.find(s => s.id === f.sourceId);
+      const fuentes = r.collection.sources.filter(s => s.__typename === 'CollectionConditionsSource');
+      const src = f.accion === 'crear regla' ? fuentes[0] : fuentes.find(s => s.id === f.sourceId);
       const nueva = src?.inclusion?.conditions?.find(x => x.__typename === TIPO_PARTICIPANTES && x.definition?.id === defId);
-      deshacer.colecciones.push({ id: f.coleccionId, title: f.titulo, sourceId: f.sourceId, matchTypeAntes: f.matchTypeAntes, conditionId: nueva?.id || null });
+      deshacer.colecciones.push(f.accion === 'crear regla'
+        ? { id: f.coleccionId, title: f.titulo, sourceCreado: src?.id || null }
+        : { id: f.coleccionId, title: f.titulo, sourceId: f.sourceId, matchTypeAntes: f.matchTypeAntes, conditionId: nueva?.id || null });
       ok++; log(`✅ ${f.titulo}`);
     } catch (e) { ko++; log(`❌ ${f.titulo}: ${e.message}`); }
     guardar('deshacer.json', deshacer);
@@ -152,10 +159,15 @@ async function deshacer(archivo) {
   } else if (d.tarea === 'colecciones') {
     for (const c of d.colecciones) {
       try {
-        if (!c.conditionId) throw new Error('no se guardó el id de la condición; quítala a mano');
-        const r = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ userErrors{ message } } }`, {
-          c: { id: c.id, sourcesToUpdate: [{ condition: { id: c.sourceId, inclusion: { matchType: c.matchTypeAntes, conditionsToDelete: [c.conditionId] } } }] },
-        }, V2026);
+        let cambio;
+        if ('sourceCreado' in c) {
+          if (!c.sourceCreado) throw new Error('no se guardó el id de la fuente creada; quítala a mano');
+          cambio = { sourcesToDelete: [c.sourceCreado] };
+        } else {
+          if (!c.conditionId) throw new Error('no se guardó el id de la condición; quítala a mano');
+          cambio = { sourcesToUpdate: [{ condition: { id: c.sourceId, inclusion: { ...(c.matchTypeAntes ? { matchType: c.matchTypeAntes } : {}), conditionsToDelete: [c.conditionId] } } }] };
+        }
+        const r = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ userErrors{ message } } }`, { c: { id: c.id, ...cambio } }, V2026);
         if (r.collectionUpdate.userErrors.length) throw new Error(r.collectionUpdate.userErrors[0].message);
         ok++; log(`↩️ ${c.title}`);
       } catch (e) { ko++; log(`❌ ${c.title}: ${e.message}`); }

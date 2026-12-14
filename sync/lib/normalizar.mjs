@@ -4,7 +4,8 @@
 // 2) Colecciones de equipo: además de su regla por título, cada colección enlazada desde un equipo (campo
 //    "Colección" de Participant) incluye las fichas cuyo event.participants contiene ese equipo. Las condiciones
 //    se unen con "cualquiera" (OR), así entran también los partidos fuera de casa y la colección deja de
-//    depender del título. Probado a mano el 14 dic con Celta Tickets (14 → 24 fichas).
+//    depender del título. Probado a mano el 14 dic con Celta Tickets (14 → 24 fichas). Las colecciones manuales
+//    (fichas elegidas a mano) también reciben la regla y conservan sus fichas; las vacías reciben una fuente nueva.
 
 import { aISO } from './paises.mjs';
 
@@ -46,7 +47,9 @@ export function planColecciones(participants, colecciones, definitionId) {
     if (!c) { filas.push({ ...base, titulo: '', accion: 'revisar', motivo: 'la colección no existe' }); continue; }
     const fuentes = (c.sources || []).filter(s => s.__typename === 'CollectionConditionsSource');
     const fila = { ...base, titulo: c.title };
-    if (!fuentes.length) { filas.push({ ...fila, accion: 'revisar', motivo: 'colección manual (sin reglas)' }); continue; }
+    // Sin ninguna fuente: colección vacía o manual sin fichas. Se le crea una fuente con la regla de participantes.
+    if (!fuentes.length && !(c.sources || []).length) { filas.push({ ...fila, accion: 'crear regla', condiciones: 0 }); continue; }
+    if (!fuentes.length) { filas.push({ ...fila, accion: 'revisar', motivo: 'fuente de otro tipo (subcolecciones o compartida)' }); continue; }
     if (fuentes.length > 1) { filas.push({ ...fila, accion: 'revisar', motivo: 'tiene varias fuentes de reglas' }); continue; }
     const f = fuentes[0], conds = f.inclusion?.conditions || [];
     const yaPart = conds.find(x => x.__typename === TIPO_PARTICIPANTES && x.definition?.id === definitionId);
@@ -57,7 +60,8 @@ export function planColecciones(participants, colecciones, definitionId) {
         : { ...fila, accion: 'revisar', motivo: 'ya tiene una regla de participantes con otros equipos' });
       continue;
     }
-    if (!conds.length) { filas.push({ ...fila, accion: 'revisar', motivo: 'sin reglas (fichas elegidas a mano)' }); continue; }
+    // Sin reglas pero con fichas elegidas a mano: se añade la regla y las elegidas a mano se conservan
+    // (probado el 14 dic en Atlético de Madrid: 16 → 29 fichas, con las 16 de antes).
     if (conds.length > 1 && f.inclusion.matchType === 'ALL') {
       filas.push({ ...fila, accion: 'revisar', motivo: `${conds.length} condiciones que deben cumplirse todas (p. ej. equipo + competición)` });
       continue;
