@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { aISO, PERMITIDOS, paisPermitido } from '../lib/paises.mjs';
-import { planPaises, planColecciones } from '../lib/normalizar.mjs';
+import { planPaises, planColecciones, inventarioCompeticiones } from '../lib/normalizar.mjs';
 
 test('aISO: nombres, códigos y casos raros de las fichas', () => {
   const casos = {
@@ -61,4 +61,23 @@ test('desplegable: 128 países y fuera de lista se queda vacío', () => {
   assert.equal(paisPermitido('Spain'), 'ES');
   assert.equal(paisPermitido('Uruguay'), 'UY');
   assert.equal(paisPermitido('Tonga'), '');
+});
+
+test('inventarioCompeticiones: agrupa, propone colección de liga y marca parecidas', () => {
+  const products = [
+    { title: 'River vs Boca Argentine Primera División 🇦🇷', comp: 'Liga Profesional', futbol: true },
+    { title: 'Racing vs Lanus Argentine Primera División 🇦🇷', comp: 'Liga Profesional', futbol: true },
+    { title: 'Köln vs Mainz Tickets', comp: 'Bundesliga', futbol: true },
+    { title: 'Köln vs Mainz 2 Tickets', comp: 'bundesliga ', futbol: true },
+    { title: '2hollis - Paris', comp: 'Concerts', futbol: false },
+  ];
+  const cols = [
+    { id: 'c1', title: 'Liga Profesional Argentina Tickets', valores: ['Argentine Primera División'] },
+    { id: 'c2', title: 'River Plate Tickets', valores: ['river vs'] },
+  ];
+  const f = Object.fromEntries(inventarioCompeticiones(products, cols, new Set(['c2'])).map(x => [x.competicion, x]));
+  assert.equal(f['Liga Profesional'].coleccion, 'Liga Profesional Argentina Tickets');
+  assert.equal(f['Liga Profesional'].cobertura, 100);
+  assert.equal(f['Concerts'].coleccion, '');
+  assert.deepEqual(f['Bundesliga'].parecidas, ['bundesliga']);
 });

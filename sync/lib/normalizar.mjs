@@ -76,3 +76,42 @@ export const condicionParticipantes = (definitionId, valores) => ({
   metafieldMetaobjectList: { definitionId, matchType: 'ANY', relation: 'INCLUDES', values: valores },
 });
 export { TIPO_PARTICIPANTES };
+
+// ---------- Competiciones (inventario, solo lectura) ----------
+// products: [{ title, comp, futbol }] · colecciones: [{ id, title, valores: [textos de sus reglas por título] }]
+// equipos: Set de ids de colecciones enlazadas desde Participant (no son de liga)
+const bajo = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function inventarioCompeticiones(products, colecciones, equipos = new Set()) {
+  const grupos = new Map();
+  for (const p of products) {
+    const k = String(p.comp || '').trim() || '(sin competición)';
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(p);
+  }
+  const candidatas = colecciones.filter(c => !equipos.has(c.id) && c.valores.length);
+  const filas = [];
+  for (const [comp, ps] of grupos) {
+    let mejor = null;
+    for (const c of candidatas) {
+      const vals = c.valores.map(bajo);
+      const dentro = ps.filter(p => vals.some(v => bajo(p.title).includes(v))).length;
+      if (!dentro) continue;
+      const cobertura = dentro / ps.length;
+      // a igualdad de cobertura, la colección más específica (menos texto en común con otras competiciones)
+      if (!mejor || cobertura > mejor.cobertura) mejor = { coleccion: c.title, id: c.id, regla: c.valores.join(' | '), cobertura, dentro };
+    }
+    filas.push({
+      competicion: comp, fichas: ps.length, futbol: ps.filter(p => p.futbol).length,
+      ejemplos: ps.slice(0, 3).map(p => p.title),
+      coleccion: mejor?.coleccion || '', coleccionId: mejor?.id || '', regla: mejor?.regla || '',
+      cobertura: mejor ? Math.round(mejor.cobertura * 100) : 0,
+    });
+  }
+  // parecidas: mismo nombre sin acentos, espacios ni mayúsculas, o una contenida en otra
+  const clave = s => bajo(s).replace(/[^a-z0-9]/g, '');
+  for (const f of filas) {
+    const k = clave(f.competicion);
+    f.parecidas = filas.filter(g => g !== f && k.length > 3 && (clave(g.competicion) === k || clave(g.competicion).includes(k) || k.includes(clave(g.competicion)))).map(g => g.competicion);
+  }
+  return filas.sort((a, b) => b.fichas - a.fichas);
+}

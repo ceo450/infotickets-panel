@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gql, loadParticipants } from './lib/shopify.mjs';
 import { cargarPermitidos } from './lib/paises.mjs';
-import { planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES } from './lib/normalizar.mjs';
+import { planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones } from './lib/normalizar.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(DIR, 'informe');
@@ -144,6 +144,34 @@ async function colecciones() {
   if (ko) process.exitCode = 1;
 }
 
+// ---------- Competiciones (solo inventario, no cambia nada) ----------
+async function competiciones() {
+  const products = []; let after = null;
+  do {
+    const d = await gql(`query($a:String){ products(first:250, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
+      nodes{ title c: metafield(namespace:"custom", key:"competicion"){ value } p: metafield(namespace:"event", key:"participants"){ value } } } }`, { a: after });
+    products.push(...d.products.nodes.map(n => ({ title: n.title, comp: n.c?.value || '', futbol: !!n.p?.value })));
+    after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
+  } while (after);
+  const cols = []; after = null;
+  do {
+    const d = await gql(`query($a:String){ collections(first:100, after:$a, query:"collection_type:smart"){ pageInfo{ hasNextPage endCursor }
+      nodes{ id title sources{ ... on CollectionConditionsSource{ inclusion{ conditions{ ... on CollectionSourceInclusionConditionProductTitle{ values } } } } } } } }`, { a: after }, V2026);
+    cols.push(...d.collections.nodes.map(c => ({ id: c.id, title: c.title,
+      valores: (c.sources || []).flatMap(s => (s.inclusion?.conditions || []).flatMap(x => x.values || [])) })));
+    after = d.collections.pageInfo.hasNextPage ? d.collections.pageInfo.endCursor : null;
+  } while (after);
+  const equipos = new Set((await loadParticipants()).map(p => p.coleccion).filter(Boolean));
+  const filas = inventarioCompeticiones(products, cols, equipos);
+  guardar('informe.json', { tarea: 'competiciones', fichas: products.length, filas });
+  guardar('informe.csv', csv(['Competición', 'Fichas', 'De fútbol (con equipos)', 'Colección de liga propuesta', 'Regla actual (título contiene)', 'Cobertura %', 'Parecidas', 'Ejemplos', 'ID colección'],
+    filas.map(f => [f.competicion, f.fichas, f.futbol, f.coleccion, f.regla, f.cobertura, f.parecidas.join(' / '), f.ejemplos.join(' / '), f.coleccionId])));
+  let md = `## Competiciones (inventario, no cambia nada)\n\nFichas activas y en borrador: **${products.length}** · competiciones distintas: **${filas.length}** · sin colección de liga encontrada: **${filas.filter(f => !f.coleccion).length}**\n\n`;
+  md += `| Competición | Fichas | Fútbol | Colección propuesta | Cobertura | Parecidas |\n|---|---|---|---|---|---|\n`;
+  md += filas.map(f => `| ${f.competicion} | ${f.fichas} | ${f.futbol} | ${f.coleccion || '—'} | ${f.coleccion ? f.cobertura + ' %' : ''} | ${f.parecidas.join(', ')} |`).join('\n') + '\n';
+  resumen(md);
+}
+
 // ---------- Deshacer ----------
 async function deshacer(archivo) {
   const d = JSON.parse(fs.readFileSync(archivo, 'utf8'));
@@ -184,7 +212,8 @@ try {
   if (deshacerArchivo) await deshacer(deshacerArchivo);
   else if (tarea === 'paises') await paises();
   else if (tarea === 'colecciones') await colecciones();
-  else throw new Error('Indica --tarea paises o --tarea colecciones');
+  else if (tarea === 'competiciones') { if (escribir) throw new Error('La tarea competiciones solo tiene modo prueba (inventario)'); await competiciones(); }
+  else throw new Error('Indica --tarea paises, colecciones o competiciones');
 } catch (e) {
   resumen(`## ❌ Error\n\n${e.message}\n`);
   console.error(e);
