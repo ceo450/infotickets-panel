@@ -26,9 +26,10 @@ async function getToken() {
   return token;
 }
 
-export async function gql(query, variables = {}) {
+// opts.version: otra versión de la API (las reglas de colección por "sources" necesitan 2026-10 o posterior)
+export async function gql(query, variables = {}, opts = {}) {
   for (let t = 1; ; t++) {
-    const res = await fetch(`https://${STORE}/admin/api/${API}/graphql.json`, {
+    const res = await fetch(`https://${STORE}/admin/api/${opts.version || API}/graphql.json`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Shopify-Access-Token': await getToken() },
       body: JSON.stringify({ query, variables }),

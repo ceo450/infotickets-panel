@@ -1,0 +1,55 @@
+// Pruebas del Bloque 6: países a ISO y reglas de colección por participantes (npm test)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { aISO } from '../lib/paises.mjs';
+import { planPaises, planColecciones } from '../lib/normalizar.mjs';
+
+test('aISO: nombres, códigos y casos raros de las fichas', () => {
+  const casos = {
+    Spain: 'ES', 'United Kingdom': 'GB', UK: 'GB', 'United States': 'US', US: 'US', Türkiye: 'TR', Czechia: 'CZ',
+    France: 'FR', Germany: 'DE', Serbia: 'RS', 'Bosnia & Herzegovina': 'BA', 'Hong Kong': 'HK', 'United Arab Emirates': 'AE',
+    'Dominican Republic': 'DO', es: 'ES', ' Brazil ': 'BR', Scotland: 'GB', Narnia: '', '': '', DD: '', FX: '',
+  };
+  for (const [v, iso] of Object.entries(casos)) assert.equal(aISO(v), iso, v);
+});
+
+test('planPaises: cambia nombres, respeta ISO y aparta vacíos y desconocidos', () => {
+  const { filas, porValor } = planPaises([
+    { id: 1, title: 'A', status: 'ACTIVE', country: 'Spain' },
+    { id: 2, title: 'B', status: 'ACTIVE', country: 'ES' },
+    { id: 3, title: 'C', status: 'DRAFT', country: 'UK' },
+    { id: 4, title: 'D', status: 'ACTIVE', country: '' },
+    { id: 5, title: 'E', status: 'ACTIVE', country: 'Rio' },
+  ]);
+  assert.deepEqual(filas.map(f => [f.accion, f.despues]), [['cambiar', 'ES'], ['ya ISO', 'ES'], ['cambiar', 'GB'], ['sin país', ''], ['desconocido', '']]);
+  assert.equal(porValor.length, 5);
+});
+
+const titulo = { __typename: 'CollectionSourceInclusionConditionProductTitle' };
+const col = (id, title, matchType, conds) => ({ id, title, sources: [{ __typename: 'CollectionConditionsSource', id: `src-${id}`, inclusion: { matchType, conditions: conds } }] });
+
+test('planColecciones: solo añade donde es seguro', () => {
+  const DEF = 'def-1';
+  const participants = [
+    { id: 'p1', name: 'RC Celta', codigo: 'CELMAES1', coleccion: 'c1' },
+    { id: 'p2', name: 'Atalanta', codigo: 'ATLMAIT1', coleccion: 'c2' },
+    { id: 'p3', name: 'Sabah', codigo: 'SABMAAZ1', coleccion: 'c3' },
+    { id: 'p4', name: 'Celta Fortuna', codigo: 'CELMBES1', coleccion: 'c4' },
+    { id: 'p5', name: 'River', codigo: 'RIVMAAR1', coleccion: 'c5' },
+    { id: 'p6', name: 'Sin colección', codigo: 'XXXMAES1', coleccion: null },
+    { id: 'p7', name: 'Perdido', codigo: 'PERMAES1', coleccion: 'c9' },
+  ];
+  const cols = new Map([
+    ['c1', col('c1', 'Celta Tickets', 'ALL', [titulo])],
+    ['c2', col('c2', 'Atalanta BC Tickets', null, [])],
+    ['c3', col('c3', 'Sabah FC Champions League Tickets', 'ALL', [titulo, titulo])],
+    ['c4', col('c4', 'Celta B Tickets', 'ANY', [titulo, titulo])],
+    ['c5', col('c5', 'River Plate Tickets', 'ANY', [titulo, { __typename: 'CollectionSourceInclusionConditionMetafieldMetaobjectList', id: 'x', definition: { id: DEF }, values: [{ id: 'p5' }] }])],
+    ['c9', null],
+  ]);
+  const r = Object.fromEntries(planColecciones(participants, cols, DEF).map(f => [f.titulo || f.coleccionId, f.accion]));
+  assert.deepEqual(r, {
+    'Celta Tickets': 'añadir', 'Atalanta BC Tickets': 'revisar', 'Sabah FC Champions League Tickets': 'revisar',
+    'Celta B Tickets': 'añadir', 'River Plate Tickets': 'ya hecha', c9: 'revisar',
+  });
+});

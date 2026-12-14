@@ -131,7 +131,7 @@ test('rellenar huecos: pone estadio y país si faltan, nunca sobrescribe', () =>
   const p = preparar(rows, d);
   assert.equal(p.ops.length, 1);
   assert.equal(p.ops[0].accion, 'rellenar');
-  assert.deepEqual(p.ops[0].set.map(s => [s.key, s.value]), [['estadio', 'Maracanã'], ['country', 'Brazil']]);
-  pr.estadio = 'Estadio do Maracanã'; pr.country = 'Brazil';
+  assert.deepEqual(p.ops[0].set.map(s => [s.key, s.value]), [['estadio', 'Maracanã'], ['country', 'BR']]);
+  pr.estadio = 'Estadio do Maracanã'; pr.country = 'BR';
   assert.equal(preparar(rows, d).ops.length, 0, 'con todo relleno no toca nada');
 });

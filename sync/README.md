@@ -42,3 +42,11 @@ FX_USD_EUR=0.9 node run.mjs --xml test/datos/fta.xml --datos test/datos --hoy 20
 ```
 
 Archivos: `lib/match.mjs` (núcleo), `lib/escritura.mjs` (escritura y deshacer), `lib/participants.mjs` (equipos y alias), `lib/shopify.mjs` (lectura de Shopify), `suppliers/fta.mjs` (lector de FTA), `run.mjs` (informe).
+
+## Bloque 6: normalizar datos antes del lanzamiento
+
+Workflow **Lanzamiento - normalizar datos** (`.github/workflows/normalizar.yml`, script `sync/normalizar.mjs`). Se lanza a mano desde Actions.
+
+- **paises**: pasa `custom.country` de las fichas activas y en borrador a código ISO (Spain → ES, United Kingdom y UK → GB). Desde el 14 dic la sincronización también guarda el país en ISO (`lib/paises.mjs`).
+- **colecciones**: a cada colección enlazada desde un equipo (campo Colección de Participant) le añade la condición «event.participants incluye el equipo», unida con «cualquiera» a su regla por título. Así entran los partidos fuera de casa y la colección ya no depende del título. Las colecciones con varias condiciones que deben cumplirse todas (p. ej. equipo + Champions) o sin reglas no se tocan: salen en «revisar».
+- Modos: **prueba** (solo informe), **escribir** (guarda `deshacer.json` en el informe) y **deshacer** (con el número de la ejecución y la misma tarea).

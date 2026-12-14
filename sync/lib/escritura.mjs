@@ -11,6 +11,7 @@
 // deshacer.json con el valor anterior de cada campo tocado y las fichas creadas.
 
 import { norm } from './participants.mjs';
+import { aISO } from './paises.mjs';
 
 export const ETIQUETA_PENDIENTE = 'pendiente-aprobacion';
 export const ETIQUETA_RECHAZADA = 'rechazada';
@@ -26,7 +27,8 @@ export const desfase = () => DESFASE;
 
 const paisDe = p => (p?.pais || (p?.codigo || '').slice(5, 7) || '').toUpperCase();
 const bandera = cc => (/^[A-Z]{2}$/.test(cc) && cc !== 'XX' ? cc.replace(/./g, c => String.fromCodePoint(127397 + c.charCodeAt(0))) : '');
-const nombrePais = cc => { try { return cc && cc !== 'XX' ? new Intl.DisplayNames(['en'], { type: 'region' }).of(cc) : ''; } catch { return ''; } };
+// País siempre en código ISO (decidido el 14 dic, Bloque 6): la tarjeta pinta la bandera con él
+const paisISO = v => { const cc = aISO(v); return cc && cc !== 'XX' ? cc : ''; };
 const slug = s => norm(s).replace(/\s+/g, '-');
 const dinero = n => JSON.stringify({ amount: Number(n).toFixed(2), currency_code: 'EUR' });
 const lista = v => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
@@ -64,7 +66,7 @@ export function cambiosFicha(row, { supplier, productos }) {
   }
   // Rellenar huecos (11 dic): estadio, ciudad y país solo si la ficha no los tiene. Nunca se sobrescribe.
   if (ev && row.accion !== 'quitar') {
-    const pais = /^[A-Za-z]{2}$/.test(ev.country || '') ? nombrePais(ev.country.toUpperCase()) : (ev.country || '');
+    const pais = paisISO(ev.country);
     if (!pr.estadio && ev.venue) pon('custom', 'estadio', 'single_line_text_field', ev.venue, null);
     if (!pr.ubicacion && ev.city) pon('custom', 'ubicacion', 'single_line_text_field', ev.city, null);
     if (!pr.country && pais) pon('custom', 'country', 'single_line_text_field', pais, null);
@@ -91,7 +93,7 @@ export function fichaNueva(row, { supplier, porCodigo }) {
     ['custom', 'tipo', 'single_line_text_field', 'Tickets'],
     ['custom', 'ubicacion', 'single_line_text_field', ciudad],
     ['custom', 'estadio', 'single_line_text_field', ev.venue || ''],
-    ['custom', 'country', 'single_line_text_field', nombrePais(pais)],
+    ['custom', 'country', 'single_line_text_field', paisISO(pais)],
     ['custom', 'additional_information', 'multi_line_text_field', AVISO_AFILIACION],
     ['custom', 'viagogo_url', 'url', pr.url], // botón de la plantilla antigua (decidido 11 dic, opción A)
     ['event', 'participants', 'list.metaobject_reference', JSON.stringify([L?.id, V?.id])],
