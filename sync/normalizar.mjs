@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gql, loadParticipants } from './lib/shopify.mjs';
 import { cargarPermitidos } from './lib/paises.mjs';
-import { planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones } from './lib/normalizar.mjs';
+import { planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones, planCompeticionFichas, planColeccionesCompeticion, condicionCompeticion, TIPO_COMPETICION } from './lib/normalizar.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(DIR, 'informe');
@@ -176,6 +176,113 @@ async function competiciones() {
   resumen(md);
 }
 
+// ---------- Competición de cada ficha y colecciones de liga (Bloque 6, 15 dic) ----------
+async function cargarCompeticiones() {
+  const out = []; let after = null;
+  do {
+    const d = await gql(`query($a:String){ metaobjects(type:"competition", first:100, after:$a){ pageInfo{ hasNextPage endCursor } nodes{ id handle fields{ key value } } } }`, { a: after });
+    for (const n of d.metaobjects.nodes) {
+      const f = Object.fromEntries(n.fields.map(x => [x.key, x.value]));
+      let alias = []; try { alias = JSON.parse(f.alias || '[]'); } catch {}
+      out.push({ id: n.id, handle: n.handle, name: f.name || n.handle, alias, coleccion: f.coleccion || null, activa: f.activa !== 'false' });
+    }
+    after = d.metaobjects.pageInfo.hasNextPage ? d.metaobjects.pageInfo.endCursor : null;
+  } while (after);
+  if (!out.length) throw new Error('La lista de competiciones (metaobject competition) está vacía');
+  return out;
+}
+async function definicionCompeticion() {
+  const d = await gql(`{ metafieldDefinitions(first:1, ownerType:PRODUCT, namespace:"event", key:"competition"){ nodes{ id capabilities{ smartCollectionCondition{ enabled } } } } }`, {}, V2026);
+  const def = d.metafieldDefinitions.nodes[0];
+  if (!def) throw new Error('No existe el campo event.competition');
+  if (!def.capabilities.smartCollectionCondition.enabled) throw new Error('event.competition no está activado como condición de colección');
+  return def.id;
+}
+
+async function competicionFichas() {
+  const competiciones = await cargarCompeticiones();
+  const products = []; let after = null;
+  do {
+    const d = await gql(`query($a:String){ products(first:250, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
+      nodes{ id title status c: metafield(namespace:"custom", key:"competicion"){ value } e: metafield(namespace:"event", key:"competition"){ value } } } }`, { a: after });
+    products.push(...d.products.nodes.map(n => ({ id: n.id, title: n.title, status: n.status, comp: (n.c?.value || '').trim(), actual: n.e?.value || '' })));
+    after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
+  } while (after);
+  const { filas, fuera } = planCompeticionFichas(products, competiciones);
+  const n = a => filas.filter(f => f.accion === a).length;
+  const hacer = filas.filter(f => f.accion === 'poner' || f.accion === 'cambiar').slice(0, max);
+  guardar('informe.json', { tarea: 'competicion-fichas', escribir, fichas: products.length, fuera, filas });
+  guardar('informe.csv', csv(['Ficha', 'Estado', 'Competición escrita', 'Competición de la lista', 'Acción', 'ID'], filas.map(f => [f.title, f.status, f.comp, f.competicion || '', f.accion, f.id])));
+  const porComp = {};
+  for (const f of filas) if (f.competicion) porComp[f.competicion] = (porComp[f.competicion] || 0) + 1;
+  let md = `## Competición de cada ficha (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nFichas activas y en borrador: **${products.length}** · a poner **${n('poner')}** · a cambiar **${n('cambiar')}** · ya hechas **${n('ya hecha')}** · sin competición **${n('sin competición')}** · con una competición que no está en la lista **${n('no está en la lista')}**\n\n`;
+  md += `### Fichas por competición de la lista\n\n| Competición | Fichas |\n|---|---|\n` + Object.entries(porComp).sort((a, b) => b[1] - a[1]).map(([k, v]) => `| ${k} | ${v} |`).join('\n') + '\n\n';
+  if (fuera.length) md += `### Competiciones escritas que no están en la lista (no se tocan; conciertos y otros deportes van en el Bloque 8)\n\n` + fuera.map(([k, v]) => `- ${k}: ${v}`).join('\n') + '\n\n';
+  if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada._\n'); return; }
+
+  const deshacer = { tarea: 'competicion-fichas', fecha: new Date().toISOString(), campos: [] };
+  let ok = 0, ko = 0;
+  for (let i = 0; i < hacer.length; i += 25) {
+    const lote = hacer.slice(i, i + 25);
+    try {
+      const d = await gql(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ field message } } }`,
+        { m: lote.map(f => ({ ownerId: f.id, namespace: 'event', key: 'competition', type: 'metaobject_reference', value: f.nuevo })) });
+      const err = d.metafieldsSet.userErrors || [];
+      if (err.length) { ko += lote.length; log(`❌ lote ${i / 25 + 1}: ${err.map(e => e.message).join('; ')}`); continue; }
+      lote.forEach(f => deshacer.campos.push({ id: f.id, title: f.title, antes: f.actual || null }));
+      ok += lote.length;
+    } catch (e) { ko += lote.length; log(`❌ lote ${i / 25 + 1}: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+  }
+  resumen(md + `### Resultado\n\n✅ ${ok} fichas con su competición · ❌ ${ko} con error\n\nPara deshacer: modo **deshacer** con el número de esta ejecución.\n`);
+  if (ko) process.exitCode = 1;
+}
+
+const COL_COMP = `id title sources{ __typename ... on CollectionConditionsSource{ id inclusion{ matchType conditions{ __typename
+  ... on ${TIPO_COMPETICION}{ id definition{ id } } } } } }`;
+
+async function competicionColecciones() {
+  const defId = await definicionCompeticion();
+  const competiciones = await cargarCompeticiones();
+  const ids = [...new Set(competiciones.map(c => c.coleccion).filter(Boolean))];
+  const cols = new Map();
+  for (let i = 0; i < ids.length; i += 50) {
+    const d = await gql(`query($ids:[ID!]!){ nodes(ids:$ids){ ... on Collection{ ${COL_COMP} } } }`, { ids: ids.slice(i, i + 50) }, V2026);
+    d.nodes.forEach((x, k) => cols.set(ids[i + k], x && x.id ? x : null));
+  }
+  const filas = planColeccionesCompeticion(competiciones, cols, defId);
+  const n = a => filas.filter(f => f.accion === a).length;
+  guardar('informe.json', { tarea: 'competicion-colecciones', escribir, filas });
+  guardar('informe.csv', csv(['Colección', 'Competición', 'Acción', 'Motivo / aviso', 'ID'], filas.map(f => [f.titulo, f.competicion, f.accion, f.motivo || f.aviso || '', f.coleccionId])));
+  let md = `## Colecciones de liga por competición (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nColecciones: **${filas.length}** · a cambiar **${n('añadir') + n('crear regla')}** · ya hechas **${n('ya hecha')}** · para revisar **${n('revisar')}**\n\n`;
+  md += `| Colección | Competición | Acción | Aviso |\n|---|---|---|---|\n` + filas.map(f => `| ${f.titulo} | ${f.competicion} | ${f.accion} | ${f.motivo || f.aviso || ''} |`).join('\n') + '\n\n';
+  if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada._\n'); return; }
+
+  const deshacer = { tarea: 'colecciones', fecha: new Date().toISOString(), colecciones: [] };
+  let ok = 0, ko = 0;
+  for (const f of filas.filter(x => x.accion === 'añadir' || x.accion === 'crear regla').slice(0, max)) {
+    try {
+      const cond = condicionCompeticion(defId, f.valor);
+      const cambio = f.accion === 'crear regla'
+        ? { sourcesToCreate: [{ source: { title: 'Competición', targetType: 'PRODUCTS', inclusion: { matchType: 'ANY', conditions: [cond] } } }] }
+        : { sourcesToUpdate: [{ condition: { id: f.sourceId, inclusion: { matchType: 'ANY', conditionsToCreate: [cond] } } }] };
+      const d = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ collection{ ${COL_COMP} } userErrors{ field message } } }`, { c: { id: f.coleccionId, ...cambio } }, V2026);
+      const r = d.collectionUpdate;
+      if (r.userErrors?.length) throw new Error(r.userErrors.map(e => e.message).join('; '));
+      const fuentes = r.collection.sources.filter(s => s.__typename === 'CollectionConditionsSource');
+      const src = f.accion === 'crear regla' ? fuentes[0] : fuentes.find(s => s.id === f.sourceId);
+      const nueva = src?.inclusion?.conditions?.find(x => x.__typename === TIPO_COMPETICION && x.definition?.id === defId);
+      deshacer.colecciones.push(f.accion === 'crear regla'
+        ? { id: f.coleccionId, title: f.titulo, sourceCreado: src?.id || null }
+        : { id: f.coleccionId, title: f.titulo, sourceId: f.sourceId, matchTypeAntes: f.matchTypeAntes, conditionId: nueva?.id || null });
+      ok++; log(`✅ ${f.titulo}`);
+    } catch (e) { ko++; log(`❌ ${f.titulo}: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+  }
+  resumen(md + `### Resultado\n\n✅ ${ok} colecciones cambiadas · ❌ ${ko} con error\n\nPara deshacer: modo **deshacer** con el número de esta ejecución.\n`);
+  if (ko) process.exitCode = 1;
+}
+
 // ---------- Deshacer ----------
 async function deshacer(archivo) {
   const d = JSON.parse(fs.readFileSync(archivo, 'utf8'));
@@ -187,6 +294,26 @@ async function deshacer(archivo) {
         const r = await gql(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ message } } }`,
           { m: lote.map(c => ({ ownerId: c.id, namespace: 'custom', key: 'country', type: 'single_line_text_field', value: c.antes })) });
         if (r.metafieldsSet.userErrors.length) throw new Error(r.metafieldsSet.userErrors[0].message);
+        ok += lote.length;
+      } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
+    }
+  } else if (d.tarea === 'competicion-fichas') {
+    const poner = d.campos.filter(c => c.antes), borrar = d.campos.filter(c => !c.antes);
+    for (let i = 0; i < poner.length; i += 25) {
+      const lote = poner.slice(i, i + 25);
+      try {
+        const r = await gql(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ message } } }`,
+          { m: lote.map(c => ({ ownerId: c.id, namespace: 'event', key: 'competition', type: 'metaobject_reference', value: c.antes })) });
+        if (r.metafieldsSet.userErrors.length) throw new Error(r.metafieldsSet.userErrors[0].message);
+        ok += lote.length;
+      } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
+    }
+    for (let i = 0; i < borrar.length; i += 25) {
+      const lote = borrar.slice(i, i + 25);
+      try {
+        const r = await gql(`mutation($m:[MetafieldIdentifierInput!]!){ metafieldsDelete(metafields:$m){ userErrors{ message } } }`,
+          { m: lote.map(c => ({ ownerId: c.id, namespace: 'event', key: 'competition' })) });
+        if (r.metafieldsDelete.userErrors.length) throw new Error(r.metafieldsDelete.userErrors[0].message);
         ok += lote.length;
       } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
     }
@@ -216,6 +343,8 @@ try {
   if (deshacerArchivo) await deshacer(deshacerArchivo);
   else if (tarea === 'paises') await paises();
   else if (tarea === 'colecciones') await colecciones();
+  else if (tarea === 'competicion-fichas') await competicionFichas();
+  else if (tarea === 'competicion-colecciones') await competicionColecciones();
   else if (tarea === 'competiciones') { if (escribir) throw new Error('La tarea competiciones solo tiene modo prueba (inventario)'); await competiciones(); }
   else throw new Error('Indica --tarea paises, colecciones o competiciones');
 } catch (e) {

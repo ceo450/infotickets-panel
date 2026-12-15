@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { aISO, PERMITIDOS, paisPermitido } from '../lib/paises.mjs';
-import { planPaises, planColecciones, inventarioCompeticiones } from '../lib/normalizar.mjs';
+import { planPaises, planColecciones, inventarioCompeticiones, planCompeticionFichas, planColeccionesCompeticion } from '../lib/normalizar.mjs';
 
 test('aISO: nombres, códigos y casos raros de las fichas', () => {
   const casos = {
@@ -87,4 +87,41 @@ test('inventarioCompeticiones: elige la colección que mejor encaja (también ma
   assert.equal(f['Champions League'].coleccion, 'Champions League Tickets');
   assert.equal(f['Bundesliga'].coleccion, '');
   assert.deepEqual(f['Bundesliga'].parecidas, ['bundesliga']);
+});
+
+test('planCompeticionFichas: casa por nombre o alias sin mayúsculas ni espacios', () => {
+  const comps = [{ id: 'c-laliga', name: 'LaLiga (Spain)', alias: ['La Liga', 'LaLiga'] }, { id: 'c-ere', name: 'Eredivisie (Netherlands)', alias: ['Dutch Eredivisie'] }];
+  const { filas, fuera } = planCompeticionFichas([
+    { id: 1, comp: 'La Liga', actual: '' },
+    { id: 2, comp: ' dutch eredivisie ', actual: '' },
+    { id: 3, comp: 'La Liga', actual: 'c-laliga' },
+    { id: 4, comp: 'rock', actual: '' },
+    { id: 5, comp: '', actual: '' },
+  ], comps);
+  assert.deepEqual(filas.map(f => f.accion), ['poner', 'poner', 'ya hecha', 'no está en la lista', 'sin competición']);
+  assert.deepEqual(fuera, [['rock', 1]]);
+});
+
+test('planColeccionesCompeticion: añade, crea o deja según la colección', () => {
+  const T = { __typename: 'CollectionSourceInclusionConditionProductTitle' };
+  const src = (id, matchType, conds) => [{ __typename: 'CollectionConditionsSource', id, inclusion: { matchType, conditions: conds } }];
+  const comps = [
+    { id: 'pl', name: 'Premier League (England)', coleccion: 'c1' },
+    { id: 'll', name: 'LaLiga (Spain)', coleccion: 'c2' },
+    { id: 'pt', name: 'Primeira Liga (Portugal)', coleccion: 'c3' },
+    { id: 'x', name: 'Sin colección', coleccion: null },
+    { id: 'eu', name: 'Euro 2028 (Europe)', coleccion: 'c4' },
+  ];
+  const cols = new Map([
+    ['c1', { id: 'c1', title: 'Premier League Tickets', sources: src('s1', 'ALL', [T]) }],
+    ['c2', { id: 'c2', title: 'La Liga Tickets', sources: src('s2', null, []) }],
+    ['c3', { id: 'c3', title: 'Primeira Liga Tickets', sources: src('s3', 'ANY', [T, T, T]) }],
+    ['c4', { id: 'c4', title: 'Euro 2028 Tickets', sources: [] }],
+  ]);
+  const r = Object.fromEntries(planColeccionesCompeticion(comps, cols, 'def').map(f => [f.titulo, f]));
+  assert.equal(r['Premier League Tickets'].accion, 'añadir');
+  assert.equal(r['La Liga Tickets'].accion, 'añadir');
+  assert.equal(r['Primeira Liga Tickets'].accion, 'añadir');
+  assert.match(r['Primeira Liga Tickets'].aviso, /3 reglas/);
+  assert.equal(r['Euro 2028 Tickets'].accion, 'crear regla');
 });

@@ -3,6 +3,8 @@ name: Lanzamiento - normalizar datos
 # Bloque 6. A mano desde Actions → Run workflow.
 #   tarea paises       custom.country de todas las fichas activas y en borrador a código ISO (Spain → ES, UK → GB)
 #   tarea competiciones  inventario de competiciones de las fichas y su colección de liga (solo prueba)
+#   tarea competicion-fichas       pone a cada ficha su competición de la lista (event.competition)
+#   tarea competicion-colecciones  cada colección de liga incluye las fichas de su competición
 #   tarea colecciones  cada colección de equipo incluye también las fichas cuyo event.participants contiene ese equipo
 #                      (partidos en casa y fuera), además de su regla por título
 #   modo prueba        solo informe, no cambia nada
@@ -15,7 +17,7 @@ on:
         description: 'Tarea'
         type: choice
         default: paises
-        options: [paises, colecciones, competiciones]
+        options: [paises, colecciones, competiciones, competicion-fichas, competicion-colecciones]
       modo:
         description: 'Modo'
         type: choice

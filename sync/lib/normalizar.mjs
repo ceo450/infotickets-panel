@@ -120,3 +120,50 @@ export function inventarioCompeticiones(products, colecciones, equipos = new Set
   }
   return filas.sort((a, b) => b.fichas - a.fichas);
 }
+
+// ---------- Competición de cada ficha (event.competition) ----------
+// competiciones: [{ id, name, alias: [..] }] · products: [{ id, title, status, comp (texto custom.competicion), actual (gid o '') }]
+const claveComp = s => String(s || '').trim().toLowerCase();
+export function mapaAlias(competiciones) {
+  const m = new Map();
+  for (const c of competiciones) for (const a of [c.name, ...(c.alias || [])]) if (a) m.set(claveComp(a), c);
+  return m;
+}
+export function planCompeticionFichas(products, competiciones) {
+  const mapa = mapaAlias(competiciones);
+  const filas = products.map(p => {
+    const c = mapa.get(claveComp(p.comp));
+    if (!p.comp) return { ...p, accion: 'sin competición' };
+    if (!c) return { ...p, accion: 'no está en la lista' };
+    if (p.actual === c.id) return { ...p, competicion: c.name, nuevo: c.id, accion: 'ya hecha' };
+    return { ...p, competicion: c.name, nuevo: c.id, accion: p.actual ? 'cambiar' : 'poner' };
+  });
+  const fuera = {};
+  for (const f of filas) if (f.accion === 'no está en la lista') fuera[f.comp] = (fuera[f.comp] || 0) + 1;
+  return { filas, fuera: Object.entries(fuera).sort((a, b) => b[1] - a[1]) };
+}
+
+// ---------- Colecciones de liga por competición ----------
+export const TIPO_COMPETICION = 'CollectionSourceInclusionConditionMetafieldMetaobject';
+// competiciones: [{ id, name, coleccion }] · colecciones: Map(id → colección leída o null)
+export function planColeccionesCompeticion(competiciones, colecciones, definitionId) {
+  const filas = [];
+  for (const comp of competiciones) {
+    if (!comp.coleccion) continue;
+    const c = colecciones.get(comp.coleccion);
+    const base = { coleccionId: comp.coleccion, competicion: comp.name, valor: comp.id };
+    if (!c) { filas.push({ ...base, titulo: '', accion: 'revisar', motivo: 'la colección no existe' }); continue; }
+    const fila = { ...base, titulo: c.title };
+    const todas = c.sources || [];
+    const fuentes = todas.filter(s => s.__typename === 'CollectionConditionsSource');
+    if (!todas.length) { filas.push({ ...fila, accion: 'crear regla' }); continue; }
+    if (!fuentes.length || fuentes.length > 1) { filas.push({ ...fila, accion: 'revisar', motivo: 'fuentes de reglas raras' }); continue; }
+    const f = fuentes[0], conds = f.inclusion?.conditions || [];
+    if (conds.some(x => x.__typename === TIPO_COMPETICION && x.definition?.id === definitionId)) { filas.push({ ...fila, accion: 'ya hecha' }); continue; }
+    if (conds.length > 1 && f.inclusion.matchType === 'ALL') { filas.push({ ...fila, accion: 'revisar', motivo: `${conds.length} condiciones que deben cumplirse todas` }); continue; }
+    const aviso = conds.length > 1 ? `tiene ${conds.length} reglas por título más; revisa que no metan partidos de otras competiciones` : '';
+    filas.push({ ...fila, accion: 'añadir', sourceId: f.id, matchTypeAntes: f.inclusion.matchType, aviso });
+  }
+  return filas;
+}
+export const condicionCompeticion = (definitionId, valor) => ({ metafieldMetaobject: { definitionId, relation: 'EQUALS', value: valor } });
