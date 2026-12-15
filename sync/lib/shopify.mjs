@@ -99,6 +99,7 @@ export async function loadProducts(log) {
         est: metafield(namespace:"custom", key:"estadio"){ value }
         ubi: metafield(namespace:"custom", key:"ubicacion"){ value }
         pais: metafield(namespace:"custom", key:"country"){ value }
+        compe: metafield(namespace:"event", key:"competition"){ value }
         sup: metafields(namespace:"suppliers", first:30){ nodes{ key value } }
       } } }`,
     d => d.products, log);
@@ -107,9 +108,15 @@ export async function loadProducts(log) {
     sku: n.variants.nodes[0]?.sku || '',
     participants: jsonList(n.pa?.value), matchKey: n.mk?.value || '',
     date: n.dt?.value || '', comp: n.comp?.value || '',
-    estadio: n.est?.value || '', ubicacion: n.ubi?.value || '', country: n.pais?.value || '',
+    estadio: n.est?.value || '', ubicacion: n.ubi?.value || '', country: n.pais?.value || '', competition: n.compe?.value || '',
     suppliers: Object.fromEntries(n.sup.nodes.map(m => [m.key, m.value])),
   }));
+}
+
+// Lista de competiciones (metaobject competition, 15 dic): nombre, alias por proveedor, activa y colección de liga
+export async function loadCompetitions() {
+  const nodes = await paged(`query($a:String){ metaobjects(type:"competition", first:250, after:$a){ pageInfo{hasNextPage endCursor} nodes{ id handle fields{ key value } } } }`, d => d.metaobjects);
+  return nodes.map(n => { const f = fieldsOf(n); return { id: n.id, handle: n.handle, name: f.name || n.handle, alias: jsonList(f.alias), activa: f.activa !== 'false', coleccion: f.coleccion || null }; });
 }
 
 // Claves (match_key) de las fichas que Miquel rechazó en el panel: no se vuelven a proponer.

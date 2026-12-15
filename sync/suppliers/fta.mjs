@@ -114,13 +114,35 @@ export function fechaDeHtml(html) {
   const cerca = txt.slice(Math.max(0, m.index - 200), m.index + 250);
   return { date, porConfirmar: /to be confirmed|tbc|a confirmar|por confirmar/i.test(cerca) };
 }
-export async function fechaDesdePagina(url) {
+// Competición (15 dic): la página lista los próximos partidos del equipo con la competición delante,
+// p. ej. «Carioca Championship Flamengo vs Boavista From 47 USD». Se busca el enlace de nuestro partido
+// y se toma lo que va antes del local. Si no aparece, '' (Miquel la elige en la pestaña Aprobar).
+const plano = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export function competicionDeHtml(html, home, away) {
+  if (!home || !away) return '';
+  const h = plano(home), a = plano(away);
+  for (const m of String(html || '').matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const txt = m[1].replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&amp;/g, ' ').replace(/\s+/g, ' ').trim();
+    const p = plano(txt), i = p.indexOf(`${h} vs ${a}`);
+    if (i <= 0) continue;
+    const etiqueta = p.slice(0, i).replace(/\b\d{1,2} [a-z]{3}\b|\btbc\b/g, ' ').replace(/\s+/g, ' ').trim();
+    if (etiqueta) {
+      // devolver con las mayúsculas originales: las primeras palabras del texto del enlace
+      const n = etiqueta.split(' ').length;
+      return txt.split(' ').filter(w => plano(w)).slice(0, n).join(' ').replace(/^[\d/]+\s*[-–]?\s*(TBC)?\s*/i, '').trim() || etiqueta;
+    }
+  }
+  return '';
+}
+export async function fechaDesdePagina(url, ev = {}) {
   const u = destino(url);
   if (!u) return { error: 'el enlace no lleva la dirección del evento' };
   try {
     const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; InfoticketsSync/1.0)', 'Accept-Language': 'en' } });
     if (!r.ok) return { error: `la página del evento da HTTP ${r.status}` };
-    return fechaDeHtml(await r.text()) || { error: 'no se encuentra la fecha en la página del evento' };
+    const html = await r.text();
+    const competicion = competicionDeHtml(html, ev.home, ev.away);
+    return { ...(fechaDeHtml(html) || { error: 'no se encuentra la fecha en la página del evento' }), competicion };
   } catch (e) { return { error: 'no se pudo abrir la página del evento' }; }
 }
 

@@ -167,7 +167,8 @@ function escribirResultado(res, prep) {
     process.stdout.write(`  Leyendo la fecha de ${sinFechaCat.length} páginas de evento… `);
     for (let i = 0; i < sinFechaCat.length; i += 4) {
       await Promise.all(sinFechaCat.slice(i, i + 4).map(async e => {
-        const f = await P.lector.fechaDesdePagina(e.url);
+        const f = await P.lector.fechaDesdePagina(e.url, e);
+        if (f.competicion) e.competicion = f.competicion;
         if (f.date) { e.date = f.date; e.porConfirmar = f.porConfirmar; e.fechaDePagina = true; } else e.fechaError = f.error;
       }));
     }
@@ -211,7 +212,8 @@ function escribirResultado(res, prep) {
 
   if (escribir) {
     if (opt('datos')) throw new Error('--escribir no se puede usar con --datos (datos simulados)');
-    const prep = preparar(rows, { supplier, products, participants, max: +opt('max', 50) || 50 });
+    const competiciones = await shopify.loadCompetitions();
+    const prep = preparar(rows, { supplier, products, participants, competiciones, max: +opt('max', 50) || 50 });
     console.log(`Escribiendo ${prep.ops.length} cambios en Shopify…`);
     const res = await aplicar(prep.ops, { gql: shopify.gql, log: console.log });
     escribirResultado(res, prep);

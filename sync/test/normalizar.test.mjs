@@ -129,3 +129,12 @@ test('planColeccionesCompeticion: añade, crea o deja según la colección', () 
   assert.equal(r['Champions League Tickets'].accion, 'sustituir');
   assert.deepEqual(r['Champions League Tickets'].antes.map(x => x.id), ['t1', 't2']);
 });
+
+import { competicionDeHtml } from '../suppliers/fta.mjs';
+test('FTA: lee la competición de la lista de próximos partidos de la página', () => {
+  const html = `<ul><li>13/Jan - TBC <a href="/x">Carioca Championship Flamengo vs Boavista From 47 USD</a></li>
+    <li>24/Jan - TBC <a href="/y">Rei Super Cup <b>Flamengo</b> vs Palmeiras</a></li></ul>`;
+  assert.equal(competicionDeHtml(html, 'Flamengo', 'Boavista'), 'Carioca Championship');
+  assert.equal(competicionDeHtml(html, 'Flamengo', 'Palmeiras'), 'Rei Super Cup');
+  assert.equal(competicionDeHtml(html, 'Flamengo', 'Vasco'), '');
+});

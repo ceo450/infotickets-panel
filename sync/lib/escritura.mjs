@@ -12,6 +12,7 @@
 
 import { norm } from './participants.mjs';
 import { paisPermitido } from './paises.mjs';
+import { mapaAlias } from './normalizar.mjs';
 
 export const ETIQUETA_PENDIENTE = 'pendiente-aprobacion';
 export const ETIQUETA_RECHAZADA = 'rechazada';
@@ -41,7 +42,11 @@ export function fechaHora(fecha, hora, anterior) {
 }
 
 // Cambios en una ficha existente. Devuelve { productId, title, accion, set: [metafields], antes: [{namespace,key,value|null}] }
-export function cambiosFicha(row, { supplier, productos }) {
+// Competición del evento (15 dic): el texto que da el proveedor se busca en la lista (nombre o alias).
+const competicionDe = (ev, mapa) => (mapa && ev?.competicion ? mapa.get(String(ev.competicion).trim().toLowerCase()) || null : null);
+export const ETIQUETA_SIN_COMPETICION = 'sin-competicion';
+
+export function cambiosFicha(row, { supplier, productos, mapaComp }) {
   const pr = productos.get(row.ficha.id);
   if (!pr) return null;
   const P = supplier.prefijo, ev = row.evento;
@@ -70,6 +75,9 @@ export function cambiosFicha(row, { supplier, productos }) {
     if (!pr.estadio && ev.venue) pon('custom', 'estadio', 'single_line_text_field', ev.venue, null);
     if (!pr.ubicacion && ev.city) pon('custom', 'ubicacion', 'single_line_text_field', ev.city, null);
     if (!pr.country && pais) pon('custom', 'country', 'single_line_text_field', pais, null);
+    // Competición: solo si la ficha no tiene (una ficha que ya existe ya trae la suya; nunca se cambia)
+    const comp = competicionDe(ev, mapaComp);
+    if (!pr.competition && comp) pon('event', 'competition', 'metaobject_reference', comp.id, null);
   }
   // Cuando no hay cambio de fecha pero el proveedor da una hora distinta, no se toca: la hora la confirma Miquel.
   const accion = row.accion === 'sin cambios' ? 'rellenar' : row.accion;
@@ -77,8 +85,9 @@ export function cambiosFicha(row, { supplier, productos }) {
 }
 
 // Ficha nueva (borrador pendiente de aprobación).
-export function fichaNueva(row, { supplier, porCodigo }) {
+export function fichaNueva(row, { supplier, porCodigo, mapaComp }) {
   const ev = row.evento, pr = row.propuesta;
+  const comp = competicionDe(ev, mapaComp);
   const [cl, cv] = pr.matchKey.split('|').slice(1);
   const L = porCodigo.get(cl), V = porCodigo.get(cv);
   const pais = paisDe(L) !== 'XX' ? paisDe(L) : paisDe(V);
@@ -98,6 +107,7 @@ export function fichaNueva(row, { supplier, porCodigo }) {
     ['custom', 'viagogo_url', 'url', pr.url], // botón de la plantilla antigua (decidido 11 dic, opción A)
     ['event', 'participants', 'list.metaobject_reference', JSON.stringify([L?.id, V?.id])],
     ['event', 'match_key', 'single_line_text_field', pr.matchKey],
+    ...(comp ? [['event', 'competition', 'metaobject_reference', comp.id], ['custom', 'competicion', 'single_line_text_field', comp.name]] : []),
     ['suppliers', `${P}_event_id`, 'single_line_text_field', String(ev.id)],
     ['suppliers', `${P}_url`, 'url', pr.url],
     ...(ev.price != null ? [['suppliers', `${P}_price_from`, 'money', dinero(ev.price)]] : []),
@@ -107,7 +117,7 @@ export function fichaNueva(row, { supplier, porCodigo }) {
     accion: 'crear', sku: pr.sku, matchKey: pr.matchKey,
     product: {
       title: titulo, handle: `${slug(pr.title)}-tickets`, status: 'DRAFT', vendor: 'Infotickets', productType: 'Tickets',
-      tags: ['Tickets', ETIQUETA_PENDIENTE, `sync-${supplier.handle}`, ...(ev.time ? [] : ['hora-por-confirmar'])],
+      tags: ['Tickets', ETIQUETA_PENDIENTE, `sync-${supplier.handle}`, ...(ev.time ? [] : ['hora-por-confirmar']), ...(comp ? [] : [ETIQUETA_SIN_COMPETICION])],
       templateSuffix: PLANTILLA_ANTIGUA,
       seo: {
         title: `Buy ${pr.title} tickets | Infotickets.com`,
@@ -121,8 +131,9 @@ export function fichaNueva(row, { supplier, porCodigo }) {
 }
 
 // Prepara la lista de operaciones aplicando los topes. No escribe nada.
-export function preparar(rows, { supplier, products, participants, max = 50, maxBajasPct = 10 }) {
+export function preparar(rows, { supplier, products, participants, competiciones = [], max = 50, maxBajasPct = 10 }) {
   const productos = new Map(products.map(p => [p.id, p]));
+  const mapaComp = mapaAlias(competiciones);
   const porCodigo = new Map(participants.map(p => [p.codigo, p]));
   const avisos = [];
   const auto = rows.filter(r => ['actualizar', 'enriquecer', 'quitar', 'sin cambios'].includes(r.accion) && r.ficha);
@@ -135,8 +146,8 @@ export function preparar(rows, { supplier, products, participants, max = 50, max
     usar = auto.filter(r => r.accion !== 'quitar');
   }
   const ops = [];
-  for (const r of usar) { const c = cambiosFicha(r, { supplier, productos }); if (c) ops.push(c); }
-  for (const r of rows.filter(r => r.accion === 'crear')) ops.push(fichaNueva(r, { supplier, porCodigo }));
+  for (const r of usar) { const c = cambiosFicha(r, { supplier, productos, mapaComp }); if (c) ops.push(c); }
+  for (const r of rows.filter(r => r.accion === 'crear')) ops.push(fichaNueva(r, { supplier, porCodigo, mapaComp }));
   if (ops.length > max) {
     avisos.push(`Tope de ${max} cambios por ejecución: se aplican ${max} de ${ops.length}. El resto entra en la siguiente ejecución.`);
     // Primero lo automático (precios y enlaces de fichas que ya están a la venta), después las fichas nuevas.

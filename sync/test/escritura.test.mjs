@@ -135,3 +135,22 @@ test('rellenar huecos: pone estadio y país si faltan, nunca sobrescribe', () =>
   pr.estadio = 'Estadio do Maracanã'; pr.country = 'BR';
   assert.equal(preparar(rows, d).ops.length, 0, 'con todo relleno no toca nada');
 });
+
+test('competición: la ficha nueva la lleva si el proveedor la da (o la etiqueta sin-competicion); la existente no se cambia', () => {
+  const d = datos();
+  const rows = plan(d.events, { ...d, today: '2026-11-30' });
+  const crear = rows.find(r => r.accion === 'crear' && r.propuesta?.sku === '20270412RIVMAAR1BOCMAAR1');
+  crear.evento.competicion = 'Liga Profesional';
+  const competiciones = [{ id: 'gid://shopify/Metaobject/LPA', name: 'Liga Profesional (Argentina)', alias: ['Liga Profesional'] }];
+  let o = preparar([crear], { ...d, competiciones }).ops[0];
+  assert.ok(o.product.metafields.some(m => m.key === 'competition' && m.value === 'gid://shopify/Metaobject/LPA'));
+  assert.ok(!o.product.tags.includes('sin-competicion'));
+  crear.evento.competicion = '';
+  o = preparar([crear], { ...d, competiciones }).ops[0];
+  assert.ok(o.product.tags.includes('sin-competicion'));
+  // ficha existente que ya tiene competición: no se toca
+  const pr = d.products[0];
+  pr.competition = 'gid://shopify/Metaobject/OTRA'; pr.estadio = 'X'; pr.ubicacion = 'Y'; pr.country = 'AR';
+  const r = { accion: 'sin cambios', ficha: { id: pr.id }, cambios: [], evento: { id: '1', competicion: 'Liga Profesional' } };
+  assert.equal(preparar([r], { ...d, competiciones }).ops.length, 0);
+});

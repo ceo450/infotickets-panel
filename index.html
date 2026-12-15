@@ -297,6 +297,7 @@
     <div class="tip">La sincronización de proveedores (GitHub Actions, modo «escribir») crea las fichas nuevas en <b>borrador</b> con la etiqueta <b>pendiente-aprobacion</b>. Aquí las revisas.<br>
     <b>Aprobar</b>: la ficha pasa a activa y se publica en la tienda online, con la plantilla de siempre y el botón al proveedor (hasta el lanzamiento).<br>
     <b>Añadir a colección</b>: escribe parte del nombre (p. ej. la liga), elige de la lista y pulsa ＋. Se añade al momento, aunque la ficha aún no esté aprobada.<br>
+    <b>Competición</b>: si la sincronización no ha podido averiguarla, elígela de la lista y pulsa ✔. Una ficha sin competición no se puede aprobar.<br>
     <b>Rechazar</b>: la ficha se archiva con la etiqueta <b>rechazada</b> y la sincronización no la vuelve a proponer. Se puede recuperar desde el admin de Shopify quitándole la etiqueta.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn-secondary" id="ap-load-btn" onclick="apLoad()">🔄 Cargar pendientes</button>
@@ -1875,6 +1876,7 @@ async function apLoad() {
         nodes{ id title handle tags createdAt onlineStorePreviewUrl variants(first:1){nodes{sku}}
           dt:metafield(namespace:"my_fields",key:"date_and_time"){value}
           url:metafield(namespace:"custom",key:"viagogo_url"){value}
+          comp:metafield(namespace:"event",key:"competition"){ reference{ ... on Metaobject{ id displayName } } }
           sup:metafields(namespace:"suppliers", first:30){ nodes{ key value } }
           collections(first:5){ nodes{ title } } } } }`, { a: after });
       d.products.nodes.forEach(n => {
@@ -1882,15 +1884,37 @@ async function apLoad() {
         const precios = Object.entries(sup).filter(([k]) => k.endsWith('_price_from')).map(([k, v]) => { try { const x = JSON.parse(v); return `${k.replace('_price_from','')}: ${Number(x.amount).toFixed(0)} €`; } catch (e) { return ''; } }).filter(Boolean);
         out.push({ id: n.id, title: n.title, handle: n.handle, tags: n.tags, sku: n.variants.nodes[0]?.sku || '', fecha: (n.dt?.value || '').slice(0, 16).replace('T', ' '),
           horaPorConfirmar: n.tags.includes('hora-por-confirmar'), url: n.url?.value || '', preview: n.onlineStorePreviewUrl, precios: precios.join(' · '),
-          colecciones: n.collections.nodes.map(c => c.title).filter(t => !/do not delete/i.test(t)).join(', ') });
+          colecciones: n.collections.nodes.map(c => c.title).filter(t => !/do not delete/i.test(t)).join(', '),
+          comp: n.comp?.reference ? { id: n.comp.reference.id, name: n.comp.reference.displayName } : null });
       });
       after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
     } while (after);
     apRows = out;
+    await apLoadComps().catch(e => apLog('⚠️ No se pudo cargar la lista de competiciones: ' + e.message));
     apRender();
     if (out.length) apLoadCols().catch(e => apLog('⚠️ No se pudo cargar la lista de colecciones: ' + e.message));
     prog.textContent = out.length ? `${out.length} fichas pendientes de aprobar.` : 'No hay fichas pendientes. ✨';
   } catch (e) { prog.innerHTML = `<div class="error-box">❌ ${mgEsc(e.message)}</div>`; }
+}
+// Lista de competiciones (metaobject competition, 15 dic): las fichas nuevas sin competición la eligen aquí.
+let apComps = null;
+async function apLoadComps() {
+  if (apComps) return apComps;
+  const d = await mgGQL(`{ metaobjects(type:"competition", first:250){ nodes{ id displayName } } }`);
+  apComps = d.metaobjects.nodes.map(n => ({ id: n.id, name: n.displayName })).sort((a, b) => a.name.localeCompare(b.name));
+  return apComps;
+}
+async function apSetComp(i) {
+  const r = apRows[i], sel = document.getElementById('ap-comp-' + i), c = (apComps || []).find(x => x.id === sel.value);
+  if (!c) { apLog('⚠️ Elige una competición de la lista'); return; }
+  try {
+    const d = await mgGQL(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ field message } } }`, { m: [
+      { ownerId: r.id, namespace: 'event', key: 'competition', type: 'metaobject_reference', value: c.id },
+      { ownerId: r.id, namespace: 'custom', key: 'competicion', type: 'single_line_text_field', value: c.name }] });
+    const e = d.metafieldsSet.userErrors || [];
+    if (e.length) throw new Error(e.map(x => x.message).join('; '));
+    r.comp = c; apLog(`🏆 ${r.title} → ${c.name}`); apRender();
+  } catch (e) { apLog(`❌ ${r.title}: ${e.message}`); }
 }
 // Todas las colecciones (para añadir la ficha a la de la liga u otras). Se cargan una vez.
 let apCols = null;
@@ -1922,11 +1946,13 @@ async function apAddCol(i) {
 function apRender() {
   const store = cleanField('shop-store').replace('.myshopify.com', '');
   document.getElementById('ap-table').innerHTML = !apRows.length ? '' :
-    `<table class="sheet"><tr><th><input type="checkbox" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th>Ficha</th><th>Fecha</th><th>Precio desde</th><th>Colecciones</th><th>Añadir a colección</th><th>Ver</th></tr>` +
+    `<table class="sheet"><tr><th><input type="checkbox" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th>Ficha</th><th>Fecha</th><th>Precio desde</th><th>Competición</th><th>Colecciones</th><th>Añadir a colección</th><th>Ver</th></tr>` +
     apRows.map((r, i) => `<tr><td><input type="checkbox" class="ap-chk" data-i="${i}" onchange="apButtons()"></td>
       <td><b>${mgEsc(r.title)}</b><br><span style="font-size:11px;color:#6e6e73">${mgEsc(r.sku)}</span></td>
       <td>${mgEsc(r.fecha)}${r.horaPorConfirmar ? '<br><span style="font-size:11px;color:#b45309">hora por confirmar</span>' : ''}</td>
-      <td>${mgEsc(r.precios) || '—'}</td><td style="font-size:12px;white-space:normal;max-width:260px">${mgEsc(r.colecciones) || '<span style="color:#b45309">ninguna</span>'}</td>
+      <td>${mgEsc(r.precios) || '—'}</td>
+      <td style="font-size:12px">${r.comp ? mgEsc(r.comp.name) : `<select id="ap-comp-${i}" style="font-size:12px;max-width:190px"><option value="">— Elige —</option>${(apComps || []).map(c => `<option value="${mgEsc(c.id)}">${mgEsc(c.name)}</option>`).join('')}</select> <button class="btn-secondary" style="padding:4px 10px;font-size:12px" onclick="apSetComp(${i})">✔</button><br><span style="color:#b45309">sin competición: elígela para poder aprobar</span>`}</td>
+      <td style="font-size:12px;white-space:normal;max-width:260px">${mgEsc(r.colecciones) || '<span style="color:#b45309">ninguna</span>'}</td>
       <td><input list="ap-cols" id="ap-col-${i}" placeholder="Escribe: Liga, Copa…" style="width:190px;font-size:12px"> <button class="btn-secondary" style="padding:4px 10px;font-size:12px" onclick="apAddCol(${i})">＋</button></td>
       <td style="font-size:12px"><a href="https://admin.shopify.com/store/${mgEsc(store)}/products/${apNum(r.id)}" target="_blank">Admin</a>${r.preview ? ` · <a href="${mgEsc(r.preview)}" target="_blank">Vista previa</a>` : ''}${r.url ? ` · <a href="${mgEsc(r.url)}" target="_blank">Proveedor</a>` : ''}</td></tr>`).join('') + '</table>';
   apButtons();
@@ -1944,6 +1970,7 @@ async function apApply(accion) {
   const token = await getShopifyToken(), store = cleanField('shop-store');
   let ok = 0, ko = 0; const hechas = new Set();
   for (const r of sel) {
+    if (accion === 'aprobar' && !r.comp) { ko++; apLog(`⚠️ ${r.title}: sin competición. Elígela en su fila y vuelve a aprobar.`); continue; }
     const tags = r.tags.filter(t => t !== AP_TAG);
     const body = accion === 'aprobar'
       ? { product: { id: +apNum(r.id), status: 'active', published: true, tags: tags.join(', ') } }
