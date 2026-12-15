@@ -239,7 +239,8 @@ async function competicionFichas() {
 }
 
 const COL_COMP = `id title sources{ __typename ... on CollectionConditionsSource{ id inclusion{ matchType conditions{ __typename
-  ... on ${TIPO_COMPETICION}{ id definition{ id } } } } } }`;
+  ... on ${TIPO_COMPETICION}{ id definition{ id } }
+  ... on CollectionSourceInclusionConditionProductTitle{ id relation values matchType } } } } }`;
 
 async function competicionColecciones() {
   const defId = await definicionCompeticion();
@@ -260,12 +261,13 @@ async function competicionColecciones() {
 
   const deshacer = { tarea: 'colecciones', fecha: new Date().toISOString(), colecciones: [] };
   let ok = 0, ko = 0;
-  for (const f of filas.filter(x => x.accion === 'añadir' || x.accion === 'crear regla').slice(0, max)) {
+  for (const f of filas.filter(x => ['añadir', 'crear regla', 'sustituir'].includes(x.accion)).slice(0, max)) {
     try {
       const cond = condicionCompeticion(defId, f.valor);
       const cambio = f.accion === 'crear regla'
         ? { sourcesToCreate: [{ source: { title: 'Competición', targetType: 'PRODUCTS', inclusion: { matchType: 'ANY', conditions: [cond] } } }] }
-        : { sourcesToUpdate: [{ condition: { id: f.sourceId, inclusion: { matchType: 'ANY', conditionsToCreate: [cond] } } }] };
+        : { sourcesToUpdate: [{ condition: { id: f.sourceId, inclusion: { matchType: 'ANY', conditionsToCreate: [cond],
+            ...(f.accion === 'sustituir' ? { conditionsToDelete: f.antes.map(x => x.id) } : {}) } } }] };
       const d = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ collection{ ${COL_COMP} } userErrors{ field message } } }`, { c: { id: f.coleccionId, ...cambio } }, V2026);
       const r = d.collectionUpdate;
       if (r.userErrors?.length) throw new Error(r.userErrors.map(e => e.message).join('; '));
@@ -274,7 +276,8 @@ async function competicionColecciones() {
       const nueva = src?.inclusion?.conditions?.find(x => x.__typename === TIPO_COMPETICION && x.definition?.id === defId);
       deshacer.colecciones.push(f.accion === 'crear regla'
         ? { id: f.coleccionId, title: f.titulo, sourceCreado: src?.id || null }
-        : { id: f.coleccionId, title: f.titulo, sourceId: f.sourceId, matchTypeAntes: f.matchTypeAntes, conditionId: nueva?.id || null });
+        : { id: f.coleccionId, title: f.titulo, sourceId: f.sourceId, matchTypeAntes: f.matchTypeAntes, conditionId: nueva?.id || null,
+            ...(f.accion === 'sustituir' ? { reglasAntes: f.antes.map(({ relation, values, matchType }) => ({ relation, values, matchType })) } : {}) });
       ok++; log(`✅ ${f.titulo}`);
     } catch (e) { ko++; log(`❌ ${f.titulo}: ${e.message}`); }
     guardar('deshacer.json', deshacer);
@@ -326,7 +329,8 @@ async function deshacer(archivo) {
           cambio = { sourcesToDelete: [c.sourceCreado] };
         } else {
           if (!c.conditionId) throw new Error('no se guardó el id de la condición; quítala a mano');
-          cambio = { sourcesToUpdate: [{ condition: { id: c.sourceId, inclusion: { ...(c.matchTypeAntes ? { matchType: c.matchTypeAntes } : {}), conditionsToDelete: [c.conditionId] } } }] };
+          cambio = { sourcesToUpdate: [{ condition: { id: c.sourceId, inclusion: { ...(c.matchTypeAntes ? { matchType: c.matchTypeAntes } : {}), conditionsToDelete: [c.conditionId],
+            ...(c.reglasAntes ? { conditionsToCreate: c.reglasAntes.map(r => ({ productTitle: r })) } : {}) } } }] };
         }
         const r = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ userErrors{ message } } }`, { c: { id: c.id, ...cambio } }, V2026);
         if (r.collectionUpdate.userErrors.length) throw new Error(r.collectionUpdate.userErrors[0].message);

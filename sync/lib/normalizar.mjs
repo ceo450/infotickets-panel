@@ -160,7 +160,16 @@ export function planColeccionesCompeticion(competiciones, colecciones, definitio
     if (!fuentes.length || fuentes.length > 1) { filas.push({ ...fila, accion: 'revisar', motivo: 'fuentes de reglas raras' }); continue; }
     const f = fuentes[0], conds = f.inclusion?.conditions || [];
     if (conds.some(x => x.__typename === TIPO_COMPETICION && x.definition?.id === definitionId)) { filas.push({ ...fila, accion: 'ya hecha' }); continue; }
-    if (conds.length > 1 && f.inclusion.matchType === 'ALL') { filas.push({ ...fila, accion: 'revisar', motivo: `${conds.length} condiciones que deben cumplirse todas` }); continue; }
+    if (conds.length > 1 && f.inclusion.matchType === 'ALL') {
+      // Reglas por título que deben cumplirse todas (p. ej. «Champions League» y no «Women's»): no se puede añadir
+      // otra con «cualquiera», así que se sustituyen por la de competición, que ya separa bien (decidido 15 dic).
+      const soloTitulo = conds.every(x => x.__typename === 'CollectionSourceInclusionConditionProductTitle');
+      filas.push(soloTitulo
+        ? { ...fila, accion: 'sustituir', sourceId: f.id, matchTypeAntes: 'ALL', antes: conds.map(x => ({ id: x.id, relation: x.relation, values: x.values, matchType: x.matchType })),
+            aviso: `sus ${conds.length} reglas por título se sustituyen por la de competición` }
+        : { ...fila, accion: 'revisar', motivo: `${conds.length} condiciones que deben cumplirse todas` });
+      continue;
+    }
     const aviso = conds.length > 1 ? `tiene ${conds.length} reglas por título más; revisa que no metan partidos de otras competiciones` : '';
     filas.push({ ...fila, accion: 'añadir', sourceId: f.id, matchTypeAntes: f.inclusion.matchType, aviso });
   }
