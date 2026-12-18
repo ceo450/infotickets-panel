@@ -27,10 +27,14 @@ test('inventarioCiudades: casos reales de las fichas', () => {
     p('Concierto sin ciudad', '', '', { futbol: false }),
     p('Valencia CF vs Espanyol', 'Valencia', 'ES'),
     p('Concierto Valencia VE', 'Valencia', 'VE', { futbol: false }),
+    p('Watford vs Bolton', 'Watford', 'GB'), p('Bolton vs Burnley', 'Bolton', 'GB'), p('Wolves vs Derby', 'Wolverhampton', 'GB'),
+    p('Hamburg Open', 'Zwochau', 'DE', { estadio: 'Am Rothenbaum' }), p('Ryder Cup', '', 'IE', { estadio: 'Adare Manor' }),
+    p('Ryder Cup Monday', 'Limerick', 'IE', { estadio: 'Adare Manor' }), p('Concierto', 'København', 'DK'), p('Otro', 'Frederiksberg', 'DK'),
+    p('Cardiff vs Swansea', 'Cardiff', 'GB'),
   ], [
-    { id: 'c1', title: 'Barcelona Tickets', n: 43 }, { id: 'c2', title: 'Madrid Tickets', n: 60 },
-    { id: 'c3', title: 'London Tickets', n: 95 }, { id: 'c4', title: 'Getafe CF Tickets', n: 20 },
-    { id: 'c5', title: 'Munich Tickets', n: 0 }, { id: 'c6', title: 'Real Madrid Tickets', n: 34 },
+    { id: 'gid://shopify/Collection/664259559763', title: 'Barcelona Tickets', n: 43 }, { id: 'gid://shopify/Collection/664259952979', title: 'Madrid Tickets', n: 60 },
+    { id: 'gid://shopify/Collection/692162396499', title: 'London Tickets', n: 95 }, { id: 'c4', title: 'Getafe CF Tickets', n: 20 },
+    { id: 'gid://shopify/Collection/664259985747', title: 'Munich Tickets', n: 0 }, { id: 'gid://shopify/Collection/664277746003', title: 'Cardiff Tickets', n: 35 },
   ]);
   const de = (escrito, pais) => filas.find(f => f.escrito.startsWith(escrito) && f.pais === pais);
   assert.deepEqual([de('Cornellà', 'ES').ciudad, de('Cornellà', 'ES').como], ['Barcelona', 'área metropolitana']);
@@ -42,13 +46,21 @@ test('inventarioCiudades: casos reales de las fichas', () => {
   // İstanbul e Istanbul: un solo valor, una sola ciudad
   const tr = filas.filter(f => f.pais === 'TR');
   assert.equal(tr.length, 1); assert.equal(tr[0].fichas, 2); assert.equal(tr[0].ciudad, 'Istanbul');
-  assert.equal(filas.find(f => f.como === 'sin ubicación').fichas, 1);
+  assert.equal(filas.find(f => f.como === 'sin ubicación').fichas, 1); // el concierto sin ciudad; la Ryder Cup va por estadio
   // Valencia de España y de Venezuela no se mezclan
   assert.equal(porCiudad.filter(c => c.ciudad === 'Valencia').length, 2);
   const bcn = porCiudad.find(c => c.ciudad === 'Barcelona');
   assert.equal(bcn.fichas, 2); assert.equal(bcn.coleccion, 'Barcelona Tickets');
   const mad = porCiudad.find(c => c.ciudad === 'Madrid');
   assert.equal(mad.fichas, 2); assert.equal(mad.coleccion, 'Madrid Tickets');
-  // las colecciones de equipo no cuentan como de ciudad; Munich sin fichas sale como suelta
+  // solo cuentan las colecciones de la lista aprobada: Cardiff Tickets (de equipo) no; Munich sin fichas sale como suelta
   assert.deepEqual(coleccionesSueltas.map(c => c.title), ['Munich Tickets']);
+  assert.equal(porCiudad.find(c => c.ciudad === 'Cardiff').coleccion, '');
+  // decisiones del 18 dic
+  assert.equal(de('Watford', 'GB').ciudad, 'Watford');
+  assert.equal(de('Bolton', 'GB').ciudad, 'Manchester');
+  assert.equal(de('Wolverhampton', 'GB').ciudad, 'Wolverhampton');
+  assert.deepEqual([de('Zwochau', 'DE').ciudad, de('Zwochau', 'DE').como], ['Hamburg', 'ubicación corregida']);
+  assert.equal(porCiudad.find(c => c.ciudad === 'Adare').fichas, 2);
+  assert.equal(porCiudad.find(c => c.ciudad === 'Copenhagen').fichas, 2);
 });
