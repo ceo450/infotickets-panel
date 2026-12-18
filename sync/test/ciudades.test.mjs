@@ -55,7 +55,7 @@ test('inventarioCiudades: casos reales de las fichas', () => {
   assert.equal(mad.fichas, 2); assert.equal(mad.coleccion, 'Madrid Tickets');
   // solo cuentan las colecciones de la lista aprobada: Cardiff Tickets (de equipo) no; Munich sin fichas sale como suelta
   assert.deepEqual(coleccionesSueltas.map(c => c.title), ['Munich Tickets']);
-  assert.equal(porCiudad.find(c => c.ciudad === 'Cardiff').coleccion, '');
+  assert.equal(porCiudad.find(c => c.ciudad === 'Cardiff').coleccion, 'Cardiff Tickets'); // de equipo a ciudad (18 dic, opción A)
   // decisiones del 18 dic
   assert.equal(de('Watford', 'GB').ciudad, 'Watford');
   assert.equal(de('Bolton', 'GB').ciudad, 'Manchester');

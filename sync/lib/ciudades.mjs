@@ -167,7 +167,13 @@ export const COLECCIONES_CIUDAD = {
   'gid://shopify/Collection/664259723603': 'Santiago de Chile', 'gid://shopify/Collection/664260116819': 'Gelsenkirchen',
   'gid://shopify/Collection/664260051283': 'Dortmund', 'gid://shopify/Collection/664277188947': 'Norwich',
   'gid://shopify/Collection/664277647699': 'Preston', 'gid://shopify/Collection/664277057875': 'Naples',
+  // Eran páginas de equipo (18 dic, opción A): pasan a ser de ciudad y al aplicar la regla de ciudad se les QUITAN
+  // las reglas de equipo (título «X vs» y participantes). Los equipos tienen ya su colección propia:
+  // Cardiff City FC Tickets (713482961235), Swansea City AFC Tickets (713482994003) y la de Cadiz CF (664255201619).
+  'gid://shopify/Collection/664277746003': 'Cardiff', 'gid://shopify/Collection/664277614931': 'Swansea',
+  'gid://shopify/Collection/664277123411': 'Cadiz',
 };
+export const ERAN_DE_EQUIPO = new Set(['gid://shopify/Collection/664277746003', 'gid://shopify/Collection/664277614931', 'gid://shopify/Collection/664277123411']);
 
 
 // Mapa clave del valor escrito → { ciudad, como }, por país.
