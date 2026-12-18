@@ -33,6 +33,7 @@ const log = (...a) => console.log(...a);
 const resumen = md => {
   fs.mkdirSync(OUT, { recursive: true });
   fs.appendFileSync(path.join(OUT, 'resumen.md'), md);
+  console.log('\n===== RESUMEN =====\n' + md); // también en el registro, para leerlo sin descargar el informe
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
 };
 const guardar = (nombre, datos) => { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, nombre), typeof datos === 'string' ? datos : JSON.stringify(datos, null, 2)); };
