@@ -61,6 +61,13 @@ export const CORRECCIONES = {
   'Slovan Bratislava': 'Slovan Bratislava', 'Sturm Graz': 'Sturm Graz', 'Bodø/Glimt': 'Bodø/Glimt', 'Union Saint-Gilloise': 'Union Saint-Gilloise',
   'Anderlecht': 'Anderlecht', 'Estoril': 'Estoril', 'Estrela da Amadora': 'Estrela da Amadora', 'OFI Crete': 'OFI Crete',
   'Çaykur Rizespor': 'Rizespor', 'Salzburg': 'Red Bull Salzburg', 'Bilbao Ath.': 'Bilbao Athletic',
+  // aplicados el 18 dic: clubes franceses como se buscan y finales en inglés (la web se escribe en inglés)
+  'OGC Nice': 'Nice', 'LOSC Lille': 'Lille', 'Stade Rennais': 'Rennes', 'Angers SCO': 'Angers', 'Olympique Lyonnais': 'Lyon', 'Olympique Marseille': 'Marseille',
+  'Final Copa Libertadores': 'Copa Libertadores Final', 'Final Champions League': 'Champions League Final', 'Final Europa League': 'Europa League Final',
+  'Final Copa Sudamericana': 'Copa Sudamericana Final', 'Final Mundial': 'World Cup Final', 'Final Conference League': 'Conference League Final',
+  'Final Supercopa de España': 'Spanish Super Cup Final', 'Final Champions League Femenina': "Women's Champions League Final",
+  'Final Coppa Italia': 'Coppa Italia Final', 'Final Carabao Cup': 'Carabao Cup Final', 'Final FA Cup': 'FA Cup Final',
+  'Semifinal FA Cup': 'FA Cup Semi-final', 'Final Nations League': 'Nations League Final', 'Tercer puesto Nations League': 'Nations League Third Place',
   // femeninos: siempre con «Femenino» / «Femení», para no confundirlos con el masculino
   'SD Eibar Women': 'Eibar Femenino', 'FC Barcelona Women': 'Barcelona Femení', 'FC Levante Badalona Women': 'Badalona Femení',
   'Granada CF Women': 'Granada Femenino', 'Deportivo Alavés Fem': 'Alavés Femenino', 'RCD Espanyol Women': 'Espanyol Femení',
