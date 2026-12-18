@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gql, loadParticipants } from './lib/shopify.mjs';
 import { cargarPermitidos } from './lib/paises.mjs';
-import { inventarioCiudades } from './lib/ciudades.mjs';
+import { inventarioCiudades, listaCiudades, planCiudadFichas, planColeccionesCiudad, condicionCiudad, TIPO_CIUDAD, TIPO_LISTA, TIPO_TITULO, COLECCIONES_CIUDAD } from './lib/ciudades.mjs';
 import { planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones, planCompeticionFichas, planColeccionesCompeticion, condicionCompeticion, TIPO_COMPETICION } from './lib/normalizar.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -289,7 +289,7 @@ async function competicionColecciones() {
 }
 
 // ---------- Ciudades (solo inventario, no cambia nada; decidido el 18 dic: lista de ciudades por área metropolitana) ----------
-async function ciudades() {
+async function cargarInventarioCiudades() {
   const products = []; let after = null;
   do {
     const d = await gql(`query($a:String){ products(first:250, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
@@ -305,7 +305,12 @@ async function ciudades() {
     cols.push(...d.collections.nodes.map(c => ({ id: c.id, title: c.title, n: c.productsCount?.count ?? '' })));
     after = d.collections.pageInfo.hasNextPage ? d.collections.pageInfo.endCursor : null;
   } while (after);
-  const { filas, porCiudad, coleccionesSueltas } = inventarioCiudades(products, cols);
+  return { products, inv: inventarioCiudades(products, cols) };
+}
+
+async function ciudades() {
+  const { products, inv } = await cargarInventarioCiudades();
+  const { filas, porCiudad, coleccionesSueltas } = inv;
   const n = c => filas.filter(f => f.como === c).reduce((s, f) => s + f.fichas, 0);
   guardar('informe.json', { tarea: 'ciudades', fichas: products.length, porCiudad, filas, coleccionesSueltas });
   guardar('informe.csv', csv(['Valor escrito en la ficha (Ubicación)', 'País', 'Ciudad propuesta', 'Cómo', 'Fichas', 'De fútbol', 'Estadios', 'Ejemplos'],
@@ -324,6 +329,166 @@ async function ciudades() {
   resumen(md + '_Lista completa: informe.csv (por valor escrito) y ciudades.csv (por ciudad propuesta)._\n');
 }
 
+// ---------- Lista de ciudades en Shopify (metaobject city) ----------
+async function cargarCiudades() {
+  const out = []; let after = null;
+  do {
+    const d = await gql(`query($a:String){ metaobjects(type:"city", first:250, after:$a){ pageInfo{ hasNextPage endCursor } nodes{ id handle fields{ key value } } } }`, { a: after });
+    for (const n of d.metaobjects.nodes) {
+      const f = Object.fromEntries(n.fields.map(x => [x.key, x.value]));
+      let alias = []; try { alias = JSON.parse(f.alias || '[]'); } catch {}
+      out.push({ id: n.id, handle: n.handle, name: f.name || n.handle, pais: f.pais || '', alias, coleccion: f.coleccion || null });
+    }
+    after = d.metaobjects.pageInfo.hasNextPage ? d.metaobjects.pageInfo.endCursor : null;
+  } while (after);
+  return out;
+}
+
+async function ciudadesLista() {
+  const { inv } = await cargarInventarioCiudades();
+  const lista = listaCiudades(inv);
+  const existentes = new Map((await cargarCiudades()).map(c => [c.handle, c]));
+  const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const filas = lista.map(c => {
+    const e = existentes.get(c.handle);
+    if (!e) return { ...c, accion: 'crear' };
+    return igual([e.name, e.pais, e.alias, e.coleccion], [c.name, c.pais, c.alias, c.coleccion]) ? { ...c, id: e.id, accion: 'ya está' } : { ...c, id: e.id, antes: e, accion: 'actualizar' };
+  });
+  const n = a => filas.filter(f => f.accion === a).length;
+  guardar('informe.json', { tarea: 'ciudades-lista', escribir, filas });
+  guardar('informe.csv', csv(['Ciudad', 'País', 'Handle', 'Otros nombres', 'Colección de ciudad', 'Acción'], filas.map(f => [f.name, f.pais, f.handle, f.alias.join(' / '), f.coleccion || '', f.accion])));
+  let md = `## Lista de ciudades en Shopify (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nCiudades: **${filas.length}** · a crear **${n('crear')}** · a actualizar **${n('actualizar')}** · ya están **${n('ya está')}** · con colección de ciudad **${filas.filter(f => f.coleccion).length}**\n\n`;
+  md += `### Ciudades con colección de ciudad\n\n| Ciudad | País | Otros nombres |\n|---|---|---|\n` + filas.filter(f => f.coleccion).map(f => `| ${f.name} | ${f.pais} | ${f.alias.join(', ')} |`).join('\n') + '\n\n';
+  const faltan = Object.entries(COLECCIONES_CIUDAD).filter(([id]) => !filas.some(f => f.coleccion === id)).map(([, [p, c]]) => `${c} (${p})`);
+  if (faltan.length) md += `### Colecciones de ciudad sin ninguna ficha (no se enlazan todavía)\n\n${faltan.join(' · ')}\n\n`;
+  if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada. Lista completa en informe.csv._\n'); return; }
+
+  const deshacer = { tarea: 'ciudades-lista', fecha: new Date().toISOString(), creadas: [], actualizadas: [] };
+  let ok = 0, ko = 0;
+  const hacer = filas.filter(f => f.accion !== 'ya está').slice(0, max);
+  for (let i = 0; i < hacer.length; i += 10) {
+    const lote = hacer.slice(i, i + 10);
+    const q = lote.map((f, k) => `m${k}: metaobjectUpsert(handle:{ type:"city", handle:$h${k} }, metaobject:{ fields:$f${k} }){ metaobject{ id } userErrors{ field message } }`).join('\n');
+    const vars = {}, decl = [];
+    lote.forEach((f, k) => {
+      decl.push(`$h${k}:String!`, `$f${k}:[MetaobjectFieldInput!]!`);
+      vars[`h${k}`] = f.handle;
+      vars[`f${k}`] = [{ key: 'name', value: f.name }, { key: 'pais', value: f.pais }, { key: 'alias', value: JSON.stringify(f.alias) }, ...(f.coleccion ? [{ key: 'coleccion', value: f.coleccion }] : [])];
+    });
+    try {
+      const d = await gql(`mutation(${decl.join(', ')}){ ${q} }`, vars);
+      lote.forEach((f, k) => {
+        const r = d[`m${k}`];
+        if (r.userErrors?.length) { ko++; log(`❌ ${f.name}: ${r.userErrors.map(e => e.message).join('; ')}`); return; }
+        ok++;
+        if (f.accion === 'crear') deshacer.creadas.push({ id: r.metaobject.id, name: f.name });
+        else deshacer.actualizadas.push({ id: f.id, name: f.name, antes: { name: f.antes.name, pais: f.antes.pais, alias: f.antes.alias, coleccion: f.antes.coleccion } });
+      });
+    } catch (e) { ko += lote.length; log(`❌ lote ${i / 10 + 1}: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+  }
+  resumen(md + `### Resultado\n\n✅ ${ok} ciudades creadas o actualizadas · ❌ ${ko} con error\n\nPara deshacer: modo **deshacer** con el número de esta ejecución.\n`);
+  if (ko) process.exitCode = 1;
+}
+
+async function definicionCiudad() {
+  const d = await gql(`{ metafieldDefinitions(first:1, ownerType:PRODUCT, namespace:"event", key:"city"){ nodes{ id capabilities{ smartCollectionCondition{ enabled } } } } }`, {}, V2026);
+  const def = d.metafieldDefinitions.nodes[0];
+  if (!def) throw new Error('No existe el campo event.city');
+  if (!def.capabilities.smartCollectionCondition.enabled) throw new Error('event.city no está activado como condición de colección');
+  return def.id;
+}
+
+async function ciudadFichas() {
+  const ciudades = await cargarCiudades();
+  if (!ciudades.length) throw new Error('La lista de ciudades está vacía: lanza antes la tarea ciudades-lista en modo escribir');
+  const products = []; let after = null;
+  do {
+    const d = await gql(`query($a:String){ products(first:250, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
+      nodes{ id title status u: metafield(namespace:"custom", key:"ubicacion"){ value } e: metafield(namespace:"custom", key:"estadio"){ value }
+        c: metafield(namespace:"custom", key:"country"){ value } x: metafield(namespace:"event", key:"city"){ value } } } }`, { a: after });
+    products.push(...d.products.nodes.map(n => ({ id: n.id, title: n.title, status: n.status, ubicacion: n.u?.value || '', estadio: n.e?.value || '', pais: (n.c?.value || '').trim(), actual: n.x?.value || '' })));
+    after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
+  } while (after);
+  const filas = planCiudadFichas(products, ciudades);
+  const n = a => filas.filter(f => f.accion === a).length;
+  const hacer = filas.filter(f => f.accion === 'poner' || f.accion === 'cambiar').slice(0, max);
+  guardar('informe.json', { tarea: 'ciudad-fichas', escribir, fichas: products.length, filas });
+  guardar('informe.csv', csv(['Ficha', 'Estado', 'Ubicación escrita', 'País', 'Ciudad de la lista', 'Acción', 'ID'], filas.map(f => [f.title, f.status, f.ubicacion, f.pais, f.ciudad || '', f.accion, f.id])));
+  let md = `## Ciudad de cada ficha (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nFichas activas y en borrador: **${products.length}** · a poner **${n('poner')}** · a cambiar **${n('cambiar')}** · ya hechas **${n('ya hecha')}** · sin ciudad **${n('sin ciudad')}** · con una ubicación que no está en la lista **${n('no está en la lista')}**\n\n`;
+  const raras = filas.filter(f => f.accion === 'sin ciudad' || f.accion === 'no está en la lista');
+  if (raras.length) md += `### Sin ciudad (no se tocan)\n\n` + raras.slice(0, 40).map(f => `- ${f.title} (${f.status.toLowerCase()}): ${f.ubicacion || 'sin ubicación'}${f.pais ? '' : ', sin país'}`).join('\n') + '\n\n';
+  if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada._\n'); return; }
+
+  const deshacer = { tarea: 'ciudad-fichas', clave: 'city', fecha: new Date().toISOString(), campos: [] };
+  let ok = 0, ko = 0;
+  for (let i = 0; i < hacer.length; i += 25) {
+    const lote = hacer.slice(i, i + 25);
+    try {
+      const d = await gql(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ field message } } }`,
+        { m: lote.map(f => ({ ownerId: f.id, namespace: 'event', key: 'city', type: 'metaobject_reference', value: f.nuevo })) });
+      const err = d.metafieldsSet.userErrors || [];
+      if (err.length) { ko += lote.length; log(`❌ lote ${i / 25 + 1}: ${err.map(e => e.message).join('; ')}`); continue; }
+      lote.forEach(f => deshacer.campos.push({ id: f.id, title: f.title, antes: f.actual || null }));
+      ok += lote.length;
+    } catch (e) { ko += lote.length; log(`❌ lote ${i / 25 + 1}: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+  }
+  resumen(md + `### Resultado\n\n✅ ${ok} fichas con su ciudad · ❌ ${ko} con error\n\nPara deshacer: modo **deshacer** con el número de esta ejecución.\n`);
+  if (ko) process.exitCode = 1;
+}
+
+const COL_CIUDAD = `id title sources{ __typename ... on CollectionConditionsSource{ id inclusion{ matchType conditions{ __typename
+  ... on ${TIPO_CIUDAD}{ id definition{ id } }
+  ... on ${TIPO_LISTA}{ id definition{ id } values{ id } }
+  ... on ${TIPO_TITULO}{ id relation values matchType } } } } }`;
+
+async function ciudadColecciones() {
+  const defId = await definicionCiudad();
+  const ciudades = await cargarCiudades();
+  const ids = [...new Set(ciudades.map(c => c.coleccion).filter(Boolean))];
+  const cols = new Map();
+  for (let i = 0; i < ids.length; i += 50) {
+    const d = await gql(`query($ids:[ID!]!){ nodes(ids:$ids){ ... on Collection{ ${COL_CIUDAD} } } }`, { ids: ids.slice(i, i + 50) }, V2026);
+    d.nodes.forEach((x, k) => cols.set(ids[i + k], x && x.id ? x : null));
+  }
+  const filas = planColeccionesCiudad(ciudades, cols, defId);
+  const n = a => filas.filter(f => f.accion === a).length;
+  guardar('informe.json', { tarea: 'ciudad-colecciones', escribir, filas });
+  guardar('informe.csv', csv(['Colección', 'Ciudad', 'Acción', 'Motivo / aviso', 'ID'], filas.map(f => [f.titulo, f.ciudad, f.accion, f.motivo || f.aviso || '', f.coleccionId])));
+  let md = `## Colecciones de ciudad por ciudad (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nColecciones: **${filas.length}** · a añadir **${n('añadir') + n('crear regla')}** · a sustituir **${n('sustituir')}** · ya hechas **${n('ya hecha')}** · para revisar **${n('revisar')}**\n\n`;
+  md += `| Colección | Ciudad | Acción | Aviso |\n|---|---|---|---|\n` + filas.map(f => `| ${f.titulo} | ${f.ciudad} | ${f.accion} | ${f.motivo || f.aviso || ''} |`).join('\n') + '\n\n';
+  const textos = filas.filter(f => (f.aviso || '').includes('REESCRIBIR'));
+  if (textos.length) md += `### ⚠️ Pendiente al cerrar este paso\n\nReescribir como texto de ciudad: ${textos.map(f => f.titulo).join(', ')}.\n\n`;
+  if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada._\n'); return; }
+
+  const deshacer = { tarea: 'colecciones', fecha: new Date().toISOString(), colecciones: [] };
+  let ok = 0, ko = 0;
+  for (const f of filas.filter(x => ['añadir', 'crear regla', 'sustituir'].includes(x.accion)).slice(0, max)) {
+    try {
+      const cond = condicionCiudad(defId, f.valor);
+      const cambio = f.accion === 'crear regla'
+        ? { sourcesToCreate: [{ source: { title: 'Ciudad', targetType: 'PRODUCTS', inclusion: { matchType: 'ANY', conditions: [cond] } } }] }
+        : { sourcesToUpdate: [{ condition: { id: f.sourceId, inclusion: { matchType: 'ANY', conditionsToCreate: [cond],
+            ...(f.accion === 'sustituir' ? { conditionsToDelete: f.antes.map(x => x.id) } : {}) } } }] };
+      const d = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ collection{ ${COL_CIUDAD} } userErrors{ field message } } }`, { c: { id: f.coleccionId, ...cambio } }, V2026);
+      const r = d.collectionUpdate;
+      if (r.userErrors?.length) throw new Error(r.userErrors.map(e => e.message).join('; '));
+      const fuentes = r.collection.sources.filter(s => s.__typename === 'CollectionConditionsSource');
+      const src = f.accion === 'crear regla' ? fuentes[0] : fuentes.find(s => s.id === f.sourceId);
+      const nueva = src?.inclusion?.conditions?.find(x => x.__typename === TIPO_CIUDAD && x.definition?.id === defId);
+      deshacer.colecciones.push(f.accion === 'crear regla'
+        ? { id: f.coleccionId, title: f.titulo, sourceCreado: src?.id || null }
+        : { id: f.coleccionId, title: f.titulo, sourceId: f.sourceId, matchTypeAntes: f.matchTypeAntes, conditionId: nueva?.id || null,
+            ...(f.accion === 'sustituir' ? { condicionesAntes: f.antes.map(x => x.entrada) } : {}) });
+      ok++; log(`✅ ${f.titulo}`);
+    } catch (e) { ko++; log(`❌ ${f.titulo}: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+  }
+  resumen(md + `### Resultado\n\n✅ ${ok} colecciones cambiadas · ❌ ${ko} con error\n\nPara deshacer: modo **deshacer** con el número de esta ejecución.\n`);
+  if (ko) process.exitCode = 1;
+}
+
 // ---------- Deshacer ----------
 async function deshacer(archivo) {
   const d = JSON.parse(fs.readFileSync(archivo, 'utf8'));
@@ -338,13 +503,31 @@ async function deshacer(archivo) {
         ok += lote.length;
       } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
     }
-  } else if (d.tarea === 'competicion-fichas') {
+  } else if (d.tarea === 'ciudades-lista') {
+    for (const c of d.creadas) {
+      try {
+        const r = await gql(`mutation($id:ID!){ metaobjectDelete(id:$id){ userErrors{ message } } }`, { id: c.id });
+        if (r.metaobjectDelete.userErrors.length) throw new Error(r.metaobjectDelete.userErrors[0].message);
+        ok++;
+      } catch (e) { ko++; log(`❌ ${c.name}: ${e.message}`); }
+    }
+    for (const c of d.actualizadas) {
+      try {
+        const a = c.antes;
+        const r = await gql(`mutation($id:ID!, $f:[MetaobjectFieldInput!]!){ metaobjectUpdate(id:$id, metaobject:{ fields:$f }){ userErrors{ message } } }`,
+          { id: c.id, f: [{ key: 'name', value: a.name }, { key: 'pais', value: a.pais }, { key: 'alias', value: JSON.stringify(a.alias || []) }, { key: 'coleccion', value: a.coleccion || '' }] });
+        if (r.metaobjectUpdate.userErrors.length) throw new Error(r.metaobjectUpdate.userErrors[0].message);
+        ok++;
+      } catch (e) { ko++; log(`❌ ${c.name}: ${e.message}`); }
+    }
+  } else if (d.tarea === 'competicion-fichas' || d.tarea === 'ciudad-fichas') {
+    const clave = d.clave || 'competition';
     const poner = d.campos.filter(c => c.antes), borrar = d.campos.filter(c => !c.antes);
     for (let i = 0; i < poner.length; i += 25) {
       const lote = poner.slice(i, i + 25);
       try {
         const r = await gql(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ message } } }`,
-          { m: lote.map(c => ({ ownerId: c.id, namespace: 'event', key: 'competition', type: 'metaobject_reference', value: c.antes })) });
+          { m: lote.map(c => ({ ownerId: c.id, namespace: 'event', key: clave, type: 'metaobject_reference', value: c.antes })) });
         if (r.metafieldsSet.userErrors.length) throw new Error(r.metafieldsSet.userErrors[0].message);
         ok += lote.length;
       } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
@@ -353,7 +536,7 @@ async function deshacer(archivo) {
       const lote = borrar.slice(i, i + 25);
       try {
         const r = await gql(`mutation($m:[MetafieldIdentifierInput!]!){ metafieldsDelete(metafields:$m){ userErrors{ message } } }`,
-          { m: lote.map(c => ({ ownerId: c.id, namespace: 'event', key: 'competition' })) });
+          { m: lote.map(c => ({ ownerId: c.id, namespace: 'event', key: clave })) });
         if (r.metafieldsDelete.userErrors.length) throw new Error(r.metafieldsDelete.userErrors[0].message);
         ok += lote.length;
       } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
@@ -368,7 +551,8 @@ async function deshacer(archivo) {
         } else {
           if (!c.conditionId) throw new Error('no se guardó el id de la condición; quítala a mano');
           cambio = { sourcesToUpdate: [{ condition: { id: c.sourceId, inclusion: { ...(c.matchTypeAntes ? { matchType: c.matchTypeAntes } : {}), conditionsToDelete: [c.conditionId],
-            ...(c.reglasAntes ? { conditionsToCreate: c.reglasAntes.map(r => ({ productTitle: r })) } : {}) } } }] };
+            ...(c.reglasAntes ? { conditionsToCreate: c.reglasAntes.map(r => ({ productTitle: r })) } : {}),
+            ...(c.condicionesAntes ? { conditionsToCreate: c.condicionesAntes } : {}) } } }] };
         }
         const r = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ userErrors{ message } } }`, { c: { id: c.id, ...cambio } }, V2026);
         if (r.collectionUpdate.userErrors.length) throw new Error(r.collectionUpdate.userErrors[0].message);
@@ -387,9 +571,12 @@ try {
   else if (tarea === 'colecciones') await colecciones();
   else if (tarea === 'competicion-fichas') await competicionFichas();
   else if (tarea === 'competicion-colecciones') await competicionColecciones();
+  else if (tarea === 'ciudades-lista') await ciudadesLista();
+  else if (tarea === 'ciudad-fichas') await ciudadFichas();
+  else if (tarea === 'ciudad-colecciones') await ciudadColecciones();
   else if (tarea === 'ciudades') { if (escribir) throw new Error('La tarea ciudades solo tiene modo prueba (inventario)'); await ciudades(); }
   else if (tarea === 'competiciones') { if (escribir) throw new Error('La tarea competiciones solo tiene modo prueba (inventario)'); await competiciones(); }
-  else throw new Error('Indica --tarea paises, colecciones, competiciones, competicion-fichas, competicion-colecciones o ciudades');
+  else throw new Error('Indica --tarea paises, colecciones, competiciones, competicion-fichas, competicion-colecciones, ciudades, ciudades-lista, ciudad-fichas o ciudad-colecciones');
 } catch (e) {
   resumen(`## ❌ Error\n\n${e.message}\n`);
   console.error(e);

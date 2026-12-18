@@ -154,25 +154,27 @@ export const POR_ESTADIO = {
 // Colecciones de ciudad aprobadas por Miquel (18 dic). Solo estas recibirán la regla «ciudad = X».
 // Las «X Tickets» que son de equipo (Bournemouth, Sunderland, Atlanta, Sao Paulo, Mexico…) NO están aquí.
 export const COLECCIONES_CIUDAD = {
-  'gid://shopify/Collection/664259952979': 'Madrid', 'gid://shopify/Collection/664259559763': 'Barcelona',
-  'gid://shopify/Collection/692162396499': 'London', 'gid://shopify/Collection/664288067923': 'Manchester',
-  'gid://shopify/Collection/664277090643': 'Milan', 'gid://shopify/Collection/664277221715': 'Porto',
-  'gid://shopify/Collection/664259887443': 'Vigo', 'gid://shopify/Collection/664260215123': 'Paris',
-  'gid://shopify/Collection/664277156179': 'Lisbon', 'gid://shopify/Collection/664286331219': 'Istanbul',
-  'gid://shopify/Collection/664276992339': 'Rome', 'gid://shopify/Collection/664276959571': 'Amsterdam',
-  'gid://shopify/Collection/664259985747': 'Munich', 'gid://shopify/Collection/664260084051': 'Turin',
-  'gid://shopify/Collection/664260018515': 'Sevilla', 'gid://shopify/Collection/664259854675': 'Valencia',
-  'gid://shopify/Collection/664259920211': 'Bilbao', 'gid://shopify/Collection/664259690835': 'Buenos Aires',
-  'gid://shopify/Collection/664259789139': 'Rio de Janeiro', 'gid://shopify/Collection/664259526995': 'Bogota',
-  'gid://shopify/Collection/664259723603': 'Santiago de Chile', 'gid://shopify/Collection/664260116819': 'Gelsenkirchen',
-  'gid://shopify/Collection/664260051283': 'Dortmund', 'gid://shopify/Collection/664277188947': 'Norwich',
-  'gid://shopify/Collection/664277647699': 'Preston', 'gid://shopify/Collection/664277057875': 'Naples',
+  'gid://shopify/Collection/664259952979': ['ES', 'Madrid'], 'gid://shopify/Collection/664259559763': ['ES', 'Barcelona'],
+  'gid://shopify/Collection/692162396499': ['GB', 'London'], 'gid://shopify/Collection/664288067923': ['GB', 'Manchester'],
+  'gid://shopify/Collection/664277090643': ['IT', 'Milan'], 'gid://shopify/Collection/664277221715': ['PT', 'Porto'],
+  'gid://shopify/Collection/664259887443': ['ES', 'Vigo'], 'gid://shopify/Collection/664260215123': ['FR', 'Paris'],
+  'gid://shopify/Collection/664277156179': ['PT', 'Lisbon'], 'gid://shopify/Collection/664286331219': ['TR', 'Istanbul'],
+  'gid://shopify/Collection/664276992339': ['IT', 'Rome'], 'gid://shopify/Collection/664276959571': ['NL', 'Amsterdam'],
+  'gid://shopify/Collection/664259985747': ['DE', 'Munich'], 'gid://shopify/Collection/664260084051': ['IT', 'Turin'],
+  'gid://shopify/Collection/664260018515': ['ES', 'Sevilla'], 'gid://shopify/Collection/664259854675': ['ES', 'Valencia'],
+  'gid://shopify/Collection/664259920211': ['ES', 'Bilbao'], 'gid://shopify/Collection/664259690835': ['AR', 'Buenos Aires'],
+  'gid://shopify/Collection/664259789139': ['BR', 'Rio de Janeiro'], 'gid://shopify/Collection/664259526995': ['CO', 'Bogota'],
+  'gid://shopify/Collection/664259723603': ['CL', 'Santiago de Chile'], 'gid://shopify/Collection/664260116819': ['DE', 'Gelsenkirchen'],
+  'gid://shopify/Collection/664260051283': ['DE', 'Dortmund'], 'gid://shopify/Collection/664277188947': ['GB', 'Norwich'],
+  'gid://shopify/Collection/664277647699': ['GB', 'Preston'], 'gid://shopify/Collection/664277057875': ['IT', 'Naples'],
   // Eran páginas de equipo (18 dic, opción A): pasan a ser de ciudad y al aplicar la regla de ciudad se les QUITAN
   // las reglas de equipo (título «X vs» y participantes). Los equipos tienen ya su colección propia:
   // Cardiff City FC Tickets (713482961235), Swansea City AFC Tickets (713482994003) y la de Cadiz CF (664255201619).
-  'gid://shopify/Collection/664277746003': 'Cardiff', 'gid://shopify/Collection/664277614931': 'Swansea',
-  'gid://shopify/Collection/664277123411': 'Cadiz',
+  'gid://shopify/Collection/664277746003': ['GB', 'Cardiff'], 'gid://shopify/Collection/664277614931': ['GB', 'Swansea'],
+  'gid://shopify/Collection/664277123411': ['ES', 'Cadiz'],
 };
+// Su texto habla del equipo: reescribirlo como texto de ciudad al poner la regla (Cadiz Tickets ya habla de la ciudad)
+export const REESCRIBIR_TEXTO = new Set(['gid://shopify/Collection/664277746003', 'gid://shopify/Collection/664277614931']);
 export const ERAN_DE_EQUIPO = new Set(['gid://shopify/Collection/664277746003', 'gid://shopify/Collection/664277614931', 'gid://shopify/Collection/664277123411']);
 
 
@@ -182,7 +184,8 @@ function mapaAreas() {
   for (const [pais, ciudades] of Object.entries(AREAS)) for (const [ciudad, { alias, revisar }] of Object.entries(ciudades)) {
     m.set(`${pais}|${claveCiudad(ciudad)}`, { ciudad, como: 'igual' });
     for (const a of alias) if (!revisar.includes(a)) m.set(`${pais}|${claveCiudad(a)}`, { ciudad, como: 'área metropolitana' });
-    for (const a of revisar) m.set(`${pais}|${claveCiudad(a)}`, { ciudad, como: 'revisar (¿área metropolitana?)' });
+    // los dudosos sin decidir quedan como ciudad propia hasta que Miquel diga otra cosa
+    for (const a of revisar) m.set(`${pais}|${claveCiudad(a)}`, { ciudad: a, como: `revisar (¿área de ${ciudad}?)` });
   }
   for (const [pais, ciudades] of Object.entries(EXTRA)) for (const [ciudad, { alias = [], escrituras = [], corrige = [] }] of Object.entries(ciudades)) {
     m.set(`${pais}|${claveCiudad(ciudad)}`, { ciudad, como: 'igual' });
@@ -192,6 +195,9 @@ function mapaAreas() {
   }
   return m;
 }
+
+// «KAUFBEUREN» → «Kaufbeuren», «kyoto» → «Kyoto»
+const bonito = s => (s === s.toUpperCase() || s === s.toLowerCase()) ? s.toLowerCase().replace(/(^|[\s\-\/(])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : s;
 
 // products: [{ title, ubicacion, estadio, pais, futbol, cols:[ids] }]
 // colecciones: [{ id, title, n }] (todas las colecciones; se buscan las de ciudad por su título «Ciudad Tickets»)
@@ -217,11 +223,12 @@ export function inventarioCiudades(products, colecciones = []) {
     if (v.porEstadio) { ciudad = v.porEstadio; como = 'por estadio'; }
     else if (!v.clave) { ciudad = ''; como = 'sin ubicación'; }
     else if (areas.has(`${v.pais}|${v.clave}`)) ({ ciudad, como } = areas.get(`${v.pais}|${v.clave}`));
-    else { ciudad = masUsado.replace(/\s+\d+$/, '').trim(); como = v.escritos.size > 1 ? 'escrita de varias formas' : 'igual'; }
+    else { ciudad = bonito(masUsado.replace(/\s+\d+$/, '').trim()); como = v.escritos.size > 1 ? 'escrita de varias formas' : 'igual'; }
     if (como === 'igual' && v.escritos.size > 1) como = 'escrita de varias formas';
     if (como === 'igual' && [...v.escritos.keys()].some(e => e.trim() !== ciudad)) como = 'escrita de otra forma';
     filas.push({
       ciudad, pais: v.pais, como,
+      escritos: [...v.escritos.keys()],
       escrito: [...v.escritos.entries()].sort((a, b) => b[1] - a[1]).map(([e, n]) => v.escritos.size > 1 ? `${e || '(vacío)'} (${n})` : (e || '(vacío)')).join(' / '),
       fichas: v.fichas.length, futbol: v.fichas.filter(p => p.futbol).length,
       estadios: [...v.estadios.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([e]) => e),
@@ -232,14 +239,14 @@ export function inventarioCiudades(products, colecciones = []) {
   // 3) resumen por ciudad propuesta y colección de ciudad que ya existe («Madrid Tickets»…)
   // solo las colecciones de la lista aprobada (COLECCIONES_CIUDAD), nunca por el título: «Cardiff Tickets» es de equipo
   const colPorClave = new Map();
-  for (const c of colecciones) if (COLECCIONES_CIUDAD[c.id]) colPorClave.set(claveCiudad(COLECCIONES_CIUDAD[c.id]), c);
+  for (const c of colecciones) if (COLECCIONES_CIUDAD[c.id]) colPorClave.set(`${COLECCIONES_CIUDAD[c.id][0]}|${claveCiudad(COLECCIONES_CIUDAD[c.id][1])}`, c);
   const ciudades = new Map();
   for (const f of filas) {
     if (!f.ciudad) continue;
     const k = `${f.pais}|${claveCiudad(f.ciudad)}`;
     if (!ciudades.has(k)) {
       // solo el nombre de la ciudad y sus traducciones (no los municipios: «Getafe Tickets» podría ser la del equipo)
-      const col = colPorClave.get(claveCiudad(f.ciudad)) || null;
+      const col = colPorClave.get(`${f.pais}|${claveCiudad(f.ciudad)}`) || null;
       ciudades.set(k, { ciudad: f.ciudad, pais: f.pais, fichas: 0, futbol: 0, valores: [], coleccion: col?.title || '', coleccionId: col?.id || '', coleccionFichas: col?.n ?? '' });
     }
     const c = ciudades.get(k);
@@ -252,4 +259,95 @@ export function inventarioCiudades(products, colecciones = []) {
   const usadas = new Set(porCiudad.map(c => c.coleccionId).filter(Boolean));
   const coleccionesSueltas = [...colPorClave.values()].filter(c => !usadas.has(c.id));
   return { filas: filas.sort((a, b) => b.fichas - a.fichas), porCiudad, coleccionesSueltas };
+}
+
+// ---------- Lista de ciudades para Shopify (metaobject city) ----------
+export const slugCiudad = (pais, nombre) => `${pais}-${claveCiudad(nombre).replace(/ /g, '-')}`.toLowerCase();
+
+// Nombres conocidos de cada ciudad en las listas de áreas (para que las fichas nuevas también casen)
+function aliasConocidos(pais, ciudad) {
+  const a = AREAS[pais]?.[ciudad], e = EXTRA[pais]?.[ciudad];
+  return [...(a ? a.alias : []), ...(e ? [...(e.alias || []), ...(e.escrituras || []), ...(e.corrige || [])] : [])];
+}
+
+// De un inventario a la lista: [{ handle, name, pais, alias:[..], coleccion }]
+export function listaCiudades({ filas, porCiudad }) {
+  const out = new Map();
+  for (const c of porCiudad) {
+    if (!c.pais) continue; // sin país: no se puede saber de qué ciudad es (las sueltas de Sonia)
+    out.set(`${c.pais}|${claveCiudad(c.ciudad)}`, { handle: slugCiudad(c.pais, c.ciudad), name: c.ciudad, pais: c.pais, alias: new Set(aliasConocidos(c.pais, c.ciudad)), coleccion: c.coleccionId || null });
+  }
+  for (const f of filas) {
+    const c = out.get(`${f.pais}|${claveCiudad(f.ciudad)}`);
+    if (!c || f.como === 'por estadio') continue;
+    for (const e of f.escritos || []) if (e && claveCiudad(e) !== claveCiudad(c.name)) c.alias.add(e);
+  }
+  return [...out.values()].map(c => ({ ...c, alias: [...c.alias].filter(a => claveCiudad(a) !== claveCiudad(c.name)).sort() }));
+}
+
+// ---------- Ciudad de cada ficha (event.city) ----------
+// ciudades: [{ id, name, pais, alias }] (leídas de Shopify) · products: [{ id, title, status, ubicacion, estadio, pais, actual }]
+export function resolverCiudades(ciudades) {
+  const m = new Map();
+  for (const c of ciudades) for (const n of [c.name, ...(c.alias || [])]) if (n) m.set(`${c.pais}|${claveCiudad(n)}`, c);
+  return p => {
+    const est = POR_ESTADIO[claveCiudad(p.estadio)];
+    if (est) return m.get(`${est[0]}|${claveCiudad(est[1])}`) || null;
+    if (!String(p.ubicacion || '').trim()) return null;
+    return m.get(`${p.pais || ''}|${claveCiudad(p.ubicacion)}`) || null;
+  };
+}
+export function planCiudadFichas(products, ciudades) {
+  const ciudadDe = resolverCiudades(ciudades);
+  const filas = products.map(p => {
+    const c = ciudadDe(p);
+    if (!c) return { ...p, accion: String(p.ubicacion || '').trim() ? 'no está en la lista' : 'sin ciudad' };
+    if (p.actual === c.id) return { ...p, ciudad: c.name, nuevo: c.id, accion: 'ya hecha' };
+    return { ...p, ciudad: c.name, nuevo: c.id, accion: p.actual ? 'cambiar' : 'poner' };
+  });
+  return filas;
+}
+
+// ---------- Colecciones de ciudad ----------
+export const TIPO_CIUDAD = 'CollectionSourceInclusionConditionMetafieldMetaobject';
+export const TIPO_LISTA = 'CollectionSourceInclusionConditionMetafieldMetaobjectList';
+export const TIPO_TITULO = 'CollectionSourceInclusionConditionProductTitle';
+export const condicionCiudad = (definitionId, valor) => ({ metafieldMetaobject: { definitionId, relation: 'EQUALS', value: valor } });
+
+// ciudades: [{ id, name, pais, coleccion }] · colecciones: Map(id → colección leída o null)
+export function planColeccionesCiudad(ciudades, colecciones, definitionId) {
+  const filas = [];
+  for (const ciudad of ciudades) {
+    if (!ciudad.coleccion) continue;
+    const c = colecciones.get(ciudad.coleccion);
+    const base = { coleccionId: ciudad.coleccion, ciudad: ciudad.name, valor: ciudad.id };
+    if (!COLECCIONES_CIUDAD[ciudad.coleccion]) { filas.push({ ...base, titulo: c?.title || '', accion: 'revisar', motivo: 'no está en la lista cerrada de colecciones de ciudad' }); continue; }
+    if (!c) { filas.push({ ...base, titulo: '', accion: 'revisar', motivo: 'la colección no existe' }); continue; }
+    const fila = { ...base, titulo: c.title, aviso: REESCRIBIR_TEXTO.has(ciudad.coleccion) ? 'REESCRIBIR EL TEXTO: habla del equipo' : '' };
+    const todas = c.sources || [];
+    const fuentes = todas.filter(s => s.__typename === 'CollectionConditionsSource');
+    if (!todas.length) { filas.push({ ...fila, accion: 'crear regla' }); continue; }
+    if (fuentes.length !== 1) { filas.push({ ...fila, accion: 'revisar', motivo: 'fuentes de reglas raras' }); continue; }
+    const f = fuentes[0], conds = f.inclusion?.conditions || [];
+    if (conds.some(x => x.__typename === TIPO_CIUDAD && x.definition?.id === definitionId)) { filas.push({ ...fila, accion: 'ya hecha' }); continue; }
+    const antes = () => conds.map(x => x.__typename === TIPO_TITULO
+      ? { id: x.id, entrada: { productTitle: { relation: x.relation, values: x.values, matchType: x.matchType } } }
+      : x.__typename === TIPO_LISTA ? { id: x.id, entrada: { metafieldMetaobjectList: { definitionId: x.definition?.id, matchType: 'ANY', relation: 'INCLUDES', values: (x.values || []).map(v => v.id) } } }
+      : { id: x.id, entrada: null });
+    if (ERAN_DE_EQUIPO.has(ciudad.coleccion)) {
+      const a = antes();
+      if (a.some(x => !x.entrada)) { filas.push({ ...fila, accion: 'revisar', motivo: 'tiene reglas de un tipo que no se sabe deshacer' }); continue; }
+      filas.push({ ...fila, accion: 'sustituir', sourceId: f.id, matchTypeAntes: f.inclusion.matchType, antes: a, aviso: [`se quitan sus ${conds.length} reglas de equipo`, fila.aviso].filter(Boolean).join(' · ') });
+      continue;
+    }
+    if (conds.length > 1 && f.inclusion.matchType === 'ALL') {
+      const a = antes();
+      filas.push(conds.every(x => x.__typename === TIPO_TITULO)
+        ? { ...fila, accion: 'sustituir', sourceId: f.id, matchTypeAntes: 'ALL', antes: a, aviso: `sus ${conds.length} reglas por título se sustituyen por la de ciudad` }
+        : { ...fila, accion: 'revisar', motivo: `${conds.length} condiciones que deben cumplirse todas` });
+      continue;
+    }
+    filas.push({ ...fila, accion: 'añadir', sourceId: f.id, matchTypeAntes: f.inclusion.matchType });
+  }
+  return filas;
 }
