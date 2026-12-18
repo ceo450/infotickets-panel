@@ -70,6 +70,7 @@ export async function loadParticipants(log) {
     return {
       id: n.id, name: f.name || '', codigo: (f.codigo || n.handle || '').toUpperCase(),
       alias: jsonList(f.alias), coleccion: f.coleccion || null, tipo: f.tipo || '', pais: f.pais || '', ciudad: f.ciudad || '',
+      nombreWeb: f.nombre_web || '',
     };
   });
 }

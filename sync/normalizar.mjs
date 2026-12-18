@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gql, loadParticipants } from './lib/shopify.mjs';
 import { cargarPermitidos } from './lib/paises.mjs';
+import { proponerNombres, tituloLimpio } from './lib/titulos.mjs';
 import { inventarioCiudades, listaCiudades, planCiudadFichas, planColeccionesCiudad, condicionCiudad, TIPO_CIUDAD, TIPO_LISTA, TIPO_TITULO, COLECCIONES_CIUDAD } from './lib/ciudades.mjs';
 import { planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones, planCompeticionFichas, planColeccionesCompeticion, condicionCompeticion, TIPO_COMPETICION } from './lib/normalizar.mjs';
 
@@ -489,6 +490,95 @@ async function ciudadColecciones() {
   if (ko) process.exitCode = 1;
 }
 
+// ---------- Nombres en la web y títulos limpios (Bloque 6, opción C del 18 dic) ----------
+async function cargarFichasEquipos() {
+  const out = []; let after = null;
+  do {
+    const d = await gql(`query($a:String){ products(first:250, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
+      nodes{ id title status c: metafield(namespace:"custom", key:"competicion"){ value } p: metafield(namespace:"event", key:"participants"){ value } } } }`, { a: after });
+    for (const n of d.products.nodes) {
+      let ps = []; try { ps = JSON.parse(n.p?.value || '[]'); } catch {}
+      out.push({ id: n.id, title: n.title, status: n.status, comp: n.c?.value || '', participants: ps });
+    }
+    after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
+  } while (after);
+  return out;
+}
+
+async function nombresWeb() {
+  const [products, participants] = [await cargarFichasEquipos(), await loadParticipants()];
+  let competiciones = [];
+  try { competiciones = (await cargarCompeticiones()).flatMap(c => [c.name.replace(/\s*\(.*\)$/, ''), ...c.alias]); } catch {}
+  const filas = proponerNombres(products.filter(p => p.participants.length), participants, competiciones)
+    .map(f => ({ ...f, accion: f.actual ? (f.actual === f.propuesta ? 'ya tiene' : 'ya tiene (otro)') : 'poner' }))
+    .sort((a, b) => b.fichas - a.fichas || a.name.localeCompare(b.name));
+  const n = a => filas.filter(f => f.accion === a).length;
+  guardar('informe.json', { tarea: 'nombres-web', escribir, filas });
+  guardar('informe.csv', csv(['Equipo (nombre de la lista)', 'Nombre en la web propuesto', 'Nombre en la web actual', 'De dónde sale', 'Cómo sale hoy en los títulos', 'Fichas', 'Acción', 'ID'],
+    filas.map(f => [f.name, f.propuesta, f.actual, f.fuente, f.variantes.join(' / '), f.fichas, f.accion, f.id])));
+  let md = `## Nombre en la web de cada equipo (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nEquipos: **${filas.length}** · a poner **${n('poner')}** · ya tienen **${n('ya tiene') + n('ya tiene (otro)')}** (no se tocan nunca) · con fichas **${filas.filter(f => f.fichas).length}**\n\n`;
+  md += `### Los 60 equipos con más fichas\n\n| Lista | Propuesta | Cómo sale hoy |\n|---|---|---|\n` + filas.filter(f => f.fichas).slice(0, 60).map(f => `| ${f.name} | **${f.propuesta}** | ${f.variantes.join(' / ')} |`).join('\n') + '\n\n';
+  if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada. Lista completa en informe.csv._\n'); return; }
+
+  const hacer = filas.filter(f => f.accion === 'poner').slice(0, max);
+  const deshacer = { tarea: 'nombres-web', fecha: new Date().toISOString(), equipos: [] };
+  let ok = 0, ko = 0;
+  for (let i = 0; i < hacer.length; i += 10) {
+    const lote = hacer.slice(i, i + 10);
+    const q = lote.map((f, k) => `m${k}: metaobjectUpdate(id:"${f.id}", metaobject:{ fields:[{ key:"nombre_web", value:$v${k} }] }){ userErrors{ message } }`).join('\n');
+    const vars = Object.fromEntries(lote.map((f, k) => [`v${k}`, f.propuesta]));
+    try {
+      const d = await gql(`mutation(${lote.map((_, k) => `$v${k}:String!`).join(', ')}){ ${q} }`, vars);
+      lote.forEach((f, k) => {
+        if (d[`m${k}`].userErrors.length) { ko++; log(`❌ ${f.name}: ${d[`m${k}`].userErrors[0].message}`); return; }
+        ok++; deshacer.equipos.push({ id: f.id, name: f.name });
+      });
+    } catch (e) { ko += lote.length; log(`❌ lote: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+  }
+  resumen(md + `### Resultado\n\n✅ ${ok} equipos con nombre en la web · ❌ ${ko} con error\n`);
+  if (ko) process.exitCode = 1;
+}
+
+async function titulos() {
+  const [products, participants] = [await cargarFichasEquipos(), await loadParticipants()];
+  const porId = new Map(participants.map(p => [p.id, p]));
+  const filas = products.filter(p => p.participants.length).map(p => {
+    const { titulo, motivo } = tituloLimpio(p.participants.map(id => porId.get(id)));
+    if (!titulo) return { ...p, nuevo: '', accion: 'revisar', motivo };
+    return { ...p, nuevo: titulo, accion: titulo === p.title ? 'ya limpio' : 'cambiar' };
+  });
+  const n = a => filas.filter(f => f.accion === a).length;
+  guardar('informe.json', { tarea: 'titulos', escribir, filas });
+  guardar('informe.csv', csv(['Título actual', 'Título limpio', 'Estado', 'Acción', 'Motivo', 'ID'], filas.map(f => [f.title, f.nuevo, f.status, f.accion, f.motivo || '', f.id])));
+  let md = `## Títulos limpios «Local vs Visitante» (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nFichas con equipos: **${filas.length}** · a cambiar **${n('cambiar')}** · ya limpias **${n('ya limpio')}** · para revisar **${n('revisar')}** (no se tocan)\n\n`;
+  md += `> Se lanza en escribir solo el día del lanzamiento, DESPUÉS de publicar la copia del tema (es la que pinta la bandera y añade «Tickets» en el H1).\n\n`;
+  md += `### Ejemplos\n\n| Antes | Después |\n|---|---|\n` + filas.filter(f => f.accion === 'cambiar').slice(0, 25).map(f => `| ${f.title} | **${f.nuevo}** |`).join('\n') + '\n\n';
+  const rev = filas.filter(f => f.accion === 'revisar');
+  if (rev.length) md += `### Para revisar\n\n` + rev.slice(0, 40).map(f => `- ${f.title}: ${f.motivo}`).join('\n') + '\n\n';
+  if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada._\n'); return; }
+
+  const hacer = filas.filter(f => f.accion === 'cambiar').slice(0, max);
+  const deshacer = { tarea: 'titulos', fecha: new Date().toISOString(), fichas: [] };
+  let ok = 0, ko = 0;
+  for (let i = 0; i < hacer.length; i += 10) {
+    const lote = hacer.slice(i, i + 10);
+    const q = lote.map((f, k) => `m${k}: productUpdate(product:{ id:"${f.id}", title:$t${k} }){ userErrors{ message } }`).join('\n');
+    const vars = Object.fromEntries(lote.map((f, k) => [`t${k}`, f.nuevo]));
+    try {
+      const d = await gql(`mutation(${lote.map((_, k) => `$t${k}:String!`).join(', ')}){ ${q} }`, vars);
+      lote.forEach((f, k) => {
+        if (d[`m${k}`].userErrors.length) { ko++; log(`❌ ${f.title}: ${d[`m${k}`].userErrors[0].message}`); return; }
+        ok++; deshacer.fichas.push({ id: f.id, antes: f.title });
+      });
+    } catch (e) { ko += lote.length; log(`❌ lote: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+    if ((i / 10) % 20 === 0) log(`… ${ok} títulos cambiados`);
+  }
+  resumen(md + `### Resultado\n\n✅ ${ok} títulos cambiados · ❌ ${ko} con error\n\nPara deshacer: modo **deshacer** con el número de esta ejecución.\n`);
+  if (ko) process.exitCode = 1;
+}
+
 // ---------- Deshacer ----------
 async function deshacer(archivo) {
   const d = JSON.parse(fs.readFileSync(archivo, 'utf8'));
@@ -501,6 +591,23 @@ async function deshacer(archivo) {
           { m: lote.map(c => ({ ownerId: c.id, namespace: 'custom', key: 'country', type: 'single_line_text_field', value: c.antes })) });
         if (r.metafieldsSet.userErrors.length) throw new Error(r.metafieldsSet.userErrors[0].message);
         ok += lote.length;
+      } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
+    }
+  } else if (d.tarea === 'nombres-web') {
+    for (const c of d.equipos) {
+      try {
+        const r = await gql(`mutation($id:ID!){ metaobjectUpdate(id:$id, metaobject:{ fields:[{ key:"nombre_web", value:"" }] }){ userErrors{ message } } }`, { id: c.id });
+        if (r.metaobjectUpdate.userErrors.length) throw new Error(r.metaobjectUpdate.userErrors[0].message);
+        ok++;
+      } catch (e) { ko++; log(`❌ ${c.name}: ${e.message}`); }
+    }
+  } else if (d.tarea === 'titulos') {
+    for (let i = 0; i < d.fichas.length; i += 10) {
+      const lote = d.fichas.slice(i, i + 10);
+      const q = lote.map((f, k) => `m${k}: productUpdate(product:{ id:"${f.id}", title:$t${k} }){ userErrors{ message } }`).join('\n');
+      try {
+        const r = await gql(`mutation(${lote.map((_, k) => `$t${k}:String!`).join(', ')}){ ${q} }`, Object.fromEntries(lote.map((f, k) => [`t${k}`, f.antes])));
+        lote.forEach((f, k) => { if (r[`m${k}`].userErrors.length) { ko++; log(`❌ ${f.antes}`); } else ok++; });
       } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
     }
   } else if (d.tarea === 'ciudades-lista') {
@@ -571,6 +678,8 @@ try {
   else if (tarea === 'colecciones') await colecciones();
   else if (tarea === 'competicion-fichas') await competicionFichas();
   else if (tarea === 'competicion-colecciones') await competicionColecciones();
+  else if (tarea === 'nombres-web') await nombresWeb();
+  else if (tarea === 'titulos') await titulos();
   else if (tarea === 'ciudades-lista') await ciudadesLista();
   else if (tarea === 'ciudad-fichas') await ciudadFichas();
   else if (tarea === 'ciudad-colecciones') await ciudadColecciones();
