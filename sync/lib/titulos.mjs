@@ -46,6 +46,30 @@ export function limpiarVisitante(visitante, competiciones = []) {
   return v.replace(/\s+-\s+.*$/, '').replace(/\s+(Round of \d+|Quarter[- ]?Finals?|Semi[- ]?Finals?|Final)$/i, '').trim();
 }
 
+// Correcciones revisadas tras el primer informe (18 dic), por el nombre de la lista de equipos.
+// Mandan sobre lo que salga de los títulos. Criterio: como lo busca la gente en inglés, corto, con tildes y sin siglas.
+export const CORRECCIONES = {
+  'CD Leganes': 'Leganés', 'UD Almeria': 'Almería', 'Famalicão': 'Famalicão', 'Lech Poznań': 'Lech Poznań',
+  'Jagiellonia Białystok': 'Jagiellonia Białystok', 'Lillestrøm': 'Lillestrøm', 'Viktoria Plzeň': 'Viktoria Plzeň', 'Ferencváros': 'Ferencváros',
+  'UD Las Palmas': 'Las Palmas', 'Le Havre AC': 'Le Havre', 'Troyes': 'Troyes', 'Auxerre': 'Auxerre', 'Stade Brestois': 'Brest',
+  'Çorum FK': 'Çorum', 'Kasımpasa': 'Kasımpaşa', 'Rizespor': 'Rizespor', 'SCU Torreense': 'Torreense', 'Vitória Guimarães': 'Vitória de Guimarães',
+  'Paris FC': 'Paris FC', 'Real Sociedad': 'Real Sociedad', 'Real Sporting': 'Sporting de Gijón', 'CE Sabadell': 'Sabadell',
+  'Feyenoord': 'Feyenoord', 'Excelsior': 'Excelsior', 'Racing Club Strasbourg': 'Strasbourg', 'Bayern Munich': 'Bayern Munich',
+  'TSG Hoffenheim': 'Hoffenheim', 'Bayer Leverkusen': 'Bayer Leverkusen', 'Mainz 05': 'Mainz 05', 'FC Union Berlin': 'Union Berlin',
+  'Paderborn': 'Paderborn', 'FC Köln': 'FC Köln', 'Nürnberg': 'Nürnberg', 'Bosnia and Herzegovina': 'Bosnia and Herzegovina',
+  'Dinamo Zagreb': 'Dinamo Zagreb', 'Levski Sofia': 'Levski Sofia', 'Slavia Praha': 'Slavia Prague', 'Sparta Praha': 'Sparta Prague',
+  'Slovan Bratislava': 'Slovan Bratislava', 'Sturm Graz': 'Sturm Graz', 'Bodø/Glimt': 'Bodø/Glimt', 'Union Saint-Gilloise': 'Union Saint-Gilloise',
+  'Anderlecht': 'Anderlecht', 'Estoril': 'Estoril', 'Estrela da Amadora': 'Estrela da Amadora', 'OFI Crete': 'OFI Crete',
+  'Çaykur Rizespor': 'Rizespor', 'Salzburg': 'Red Bull Salzburg', 'Bilbao Ath.': 'Bilbao Athletic',
+  // femeninos: siempre con «Femenino» / «Femení», para no confundirlos con el masculino
+  'SD Eibar Women': 'Eibar Femenino', 'FC Barcelona Women': 'Barcelona Femení', 'FC Levante Badalona Women': 'Badalona Femení',
+  'Granada CF Women': 'Granada Femenino', 'Deportivo Alavés Fem': 'Alavés Femenino', 'RCD Espanyol Women': 'Espanyol Femení',
+  'RC Deportivo Women': 'Deportivo de La Coruña Femenino', 'Athletic Club Women': 'Athletic Club Femenino',
+  'Atletico de Madrid Women': 'Atlético de Madrid Femenino', 'Real Madrid Women': 'Real Madrid Femenino', 'Real Sociedad Fem': 'Real Sociedad Femenino',
+  'Sevilla FC Women': 'Sevilla Femenino', 'Valencia CF Women': 'Valencia Femenino', 'UD Tenerife Women': 'Tenerife Femenino',
+  'Madrid CFF Women': 'Madrid CFF', 'Logroño United Women': 'Logroño United',
+};
+
 // Propuesta de «Nombre en la web» para cada equipo a partir de cómo sale hoy en los títulos.
 // products: [{ title, participants:[id, id], comp }] · participants: [{ id, name, tipo, nombreWeb }] · competiciones: [nombre o alias]
 export function proponerNombres(products, participants, competiciones = []) {
@@ -74,10 +98,15 @@ export function proponerNombres(products, participants, competiciones = []) {
       const conTildes = variantes.map(([x]) => x).filter(x => clave(nombreCorto(x)) === k).sort((a, b) => tildes(b) - tildes(a))[0];
       if (conTildes) elegido = conTildes;
     }
-    const propuesta = nombreCorto(elegido || pa.name);
+    let propuesta = nombreCorto(elegido || pa.name);
+    // si el nombre de la lista es el mismo pero con más tildes (Lech Poznań, Lillestrøm), mejor ese
+    const deLista = nombreCorto(pa.name);
+    if (clave(deLista) === clave(propuesta) && tildes(deLista) > tildes(propuesta)) propuesta = deLista;
+    const corregido = CORRECCIONES[pa.name];
+    if (corregido) propuesta = corregido;
     return {
       id: pa.id, name: pa.name, tipo: pa.tipo, actual: pa.nombreWeb || '', propuesta,
-      fuente: elegido ? (variantes[0][1].casa ? 'títulos (en casa)' : 'títulos (fuera)') : 'nombre de la lista',
+      fuente: corregido ? 'corrección revisada' : elegido ? (variantes[0][1].casa ? 'títulos (en casa)' : 'títulos (fuera)') : 'nombre de la lista',
       variantes: variantes.slice(0, 4).map(([x, e]) => `${x} (${e.n})`),
       fichas: m ? [...m.values()].reduce((s, e) => s + e.n, 0) : 0,
     };

@@ -43,3 +43,11 @@ test('tituloLimpio: Local vs Visitante, finales con Por definir y huecos', () =>
   assert.match(tituloLimpio([rm, { name: 'Nuevo', nombreWeb: '' }]).motivo, /falta el nombre en la web de Nuevo/);
   assert.equal(tituloLimpio([]).titulo, '');
 });
+
+test('proponerNombres: correcciones revisadas y tildes de la lista', () => {
+  const f = proponerNombres([
+    { title: 'CD Leganes vs Paris FC Tickets', participants: ['l', 'p'], comp: '' },
+    { title: 'Lech Poznan vs SD Eibar Tickets', participants: ['z', 'e'], comp: '' },
+  ], [{ id: 'l', name: 'CD Leganes' }, { id: 'p', name: 'Paris FC' }, { id: 'z', name: 'Lech Poznań' }, { id: 'e', name: 'SD Eibar Women' }]);
+  assert.deepEqual(f.map(x => x.propuesta), ['Leganés', 'Paris FC', 'Lech Poznań', 'Eibar Femenino']);
+});
