@@ -70,7 +70,7 @@ import { listaCiudades, planCiudadFichas, planColeccionesCiudad, slugCiudad } fr
 test('listaCiudades: una ciudad por país, con sus otros nombres y su colección', () => {
   const inv = inventarioCiudades([
     p('A', 'Madrid', 'ES'), p('B', 'Getafe', 'ES'), p('C', 'İstanbul', 'TR'), p('D', 'Istanbul', 'TR'),
-    p('E', '', 'IE', { estadio: 'Adare Manor' }), p('F', 'KAUFBEUREN', 'DE'), p('G', 'Göteborg', ''),
+    p('E', '', 'IE', { estadio: 'Adare Manor' }), p('F', 'KAUFBEUREN', 'DE'), p('G', 'Göteborg', ''), p('H', 'TBD', 'GB'),
   ], [{ id: 'gid://shopify/Collection/664259952979', title: 'Madrid Tickets', n: 60 }]);
   const l = listaCiudades(inv);
   const mad = l.find(c => c.name === 'Madrid');
@@ -80,6 +80,7 @@ test('listaCiudades: una ciudad por país, con sus otros nombres y su colección
   assert.equal(l.filter(c => c.name === 'Istanbul').length, 1); // İstanbul casa por la clave, sin alias
   assert.ok(l.find(c => c.name === 'Adare'));
   assert.ok(l.find(c => c.name === 'Kaufbeuren'));
+  assert.ok(!l.some(c => /tbd/i.test(c.name))); // «TBD» no es una ciudad
   assert.ok(!l.some(c => c.name === 'Göteborg' && !c.pais)); // sin país no entra
   assert.equal(slugCiudad('GB', 'Kingston upon Hull'), 'gb-kingston-upon-hull');
 });

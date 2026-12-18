@@ -196,6 +196,9 @@ function mapaAreas() {
   return m;
 }
 
+// Ubicaciones que no son una ciudad («TBD», «TBA», «Por definir»…): cuentan como sin ubicación
+export const sinDefinir = s => /^(tbd|tba|tbc|to be (confirmed|announced|determined)|por definir|pendiente)$/i.test(String(s || '').trim());
+
 // «KAUFBEUREN» → «Kaufbeuren», «kyoto» → «Kyoto»
 const bonito = s => (s === s.toUpperCase() || s === s.toLowerCase()) ? s.toLowerCase().replace(/(^|[\s\-\/(])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : s;
 
@@ -206,7 +209,7 @@ export function inventarioCiudades(products, colecciones = []) {
   // 1) agrupar por país + clave del valor escrito
   const valores = new Map();
   for (const p of products) {
-    const ub = String(p.ubicacion || '').trim();
+    const ub = sinDefinir(p.ubicacion) ? '' : String(p.ubicacion || '').trim();
     const est = POR_ESTADIO[claveCiudad(p.estadio)];
     const k = est ? `${est[0]}|estadio:${claveCiudad(est[1])}|${claveCiudad(ub)}` : `${p.pais || ''}|${claveCiudad(ub)}`;
     if (!valores.has(k)) valores.set(k, { pais: est ? est[0] : (p.pais || ''), clave: claveCiudad(ub), escritos: new Map(), fichas: [], estadios: new Map(), porEstadio: est ? est[1] : null });
@@ -293,7 +296,7 @@ export function resolverCiudades(ciudades) {
   return p => {
     const est = POR_ESTADIO[claveCiudad(p.estadio)];
     if (est) return m.get(`${est[0]}|${claveCiudad(est[1])}`) || null;
-    if (!String(p.ubicacion || '').trim()) return null;
+    if (!String(p.ubicacion || '').trim() || sinDefinir(p.ubicacion)) return null;
     return m.get(`${p.pais || ''}|${claveCiudad(p.ubicacion)}`) || null;
   };
 }
@@ -301,7 +304,7 @@ export function planCiudadFichas(products, ciudades) {
   const ciudadDe = resolverCiudades(ciudades);
   const filas = products.map(p => {
     const c = ciudadDe(p);
-    if (!c) return { ...p, accion: String(p.ubicacion || '').trim() ? 'no está en la lista' : 'sin ciudad' };
+    if (!c) return { ...p, accion: String(p.ubicacion || '').trim() && !sinDefinir(p.ubicacion) ? 'no está en la lista' : 'sin ciudad' };
     if (p.actual === c.id) return { ...p, ciudad: c.name, nuevo: c.id, accion: 'ya hecha' };
     return { ...p, ciudad: c.name, nuevo: c.id, accion: p.actual ? 'cambiar' : 'poner' };
   });
