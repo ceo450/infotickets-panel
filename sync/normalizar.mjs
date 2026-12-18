@@ -632,26 +632,35 @@ async function reglasTitulo() {
     c: metafieldDefinitions(first:1, ownerType:PRODUCT, namespace:"event", key:"city"){ nodes{ id } } }`, {}, V2026);
   const campos = new Map([[defs.a.nodes[0]?.id, 'participants'], [defs.b.nodes[0]?.id, 'competition'], [defs.c.nodes[0]?.id, 'city']]);
 
-  const filas = planReglasTitulo(products, colecciones, campos);
+  const filas = planReglasTitulo(products, colecciones, campos, { participants: defs.a.nodes[0]?.id, competition: defs.b.nodes[0]?.id });
   const n = a => filas.filter(f => f.accion === a).length;
   guardar('informe.json', { tarea: 'reglas-titulo', escribir, filas: filas.map(({ quitar, ...f }) => f) });
   guardar('informe.csv', csv(['Colección', 'Fichas', 'Reglas por título', 'Otras reglas', 'Acción', 'Motivo', 'Pierde al cambiar títulos', 'Entran al cambiar títulos', 'Pierde sin reglas por título', 'ID'],
     filas.map(f => [f.titulo, f.fichas, f.reglasTitulo.join(' | '), [...new Set(f.otras)].join(', '), f.accion, f.motivo, f.pierdeConTitulos, f.entranConTitulos, f.pierdeSinTitulos, f.coleccionId])));
-  let md = `## Reglas por título de las colecciones (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nColecciones con reglas por título: **${filas.length}** · quitar reglas por título **${n('quitar reglas por título')}** · sin cambios **${n('sin cambios')}** · para revisar **${n('revisar')}**\n\n`;
+  let md = `## Reglas por título de las colecciones (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nColecciones con reglas por título: **${filas.length}** · quitar reglas por título **${n('quitar reglas por título')}** · pasar a datos **${n('pasar a datos')}** · sin cambios **${n('sin cambios')}** · para revisar **${n('revisar')}**\n\n`;
   md += `Simulado con los títulos limpios «Local vs Visitante» (con el nombre en la web propuesto donde aún no lo hay).\n\n`;
   const rev = filas.filter(f => f.accion === 'revisar');
   if (rev.length) md += `### Para revisar (no se tocan)\n\n| Colección | Fichas | Reglas por título | Qué pasa |\n|---|---|---|---|\n` + rev.map(f => `| ${f.titulo} | ${f.fichas} | ${f.reglasTitulo.join(' · ')} | ${f.motivo} |`).join('\n') + '\n\n';
+  const datos = filas.filter(f => f.accion === 'pasar a datos');
+  if (datos.length) md += `### Pasan de título a datos\n\n| Colección | Fichas | Nueva regla |\n|---|---|---|\n` + datos.map(f => `| ${f.titulo} | ${f.fichas} | ${f.arreglo.tipo} |`).join('\n') + '\n\n';
+  const conAviso = filas.filter(f => f.accion === 'quitar reglas por título' && f.motivo.includes('deja fuera'));
+  if (conAviso.length) md += `### Dejan fuera fichas que no les tocan\n\n` + conAviso.map(f => `- ${f.titulo}: ${f.motivo.split('; ')[1]}`).join('\n') + '\n\n';
   md += `### Se les quitan las reglas por título\n\n` + filas.filter(f => f.accion === 'quitar reglas por título').map(f => `${f.titulo} (${f.fichas})`).join(' · ') + '\n\n';
   if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada. Lista completa en informe.csv._\n'); return; }
 
   const deshacer = { tarea: 'reglas-titulo', fecha: new Date().toISOString(), colecciones: [] };
   let ok = 0, ko = 0;
-  for (const f of filas.filter(x => x.accion === 'quitar reglas por título').slice(0, max)) {
+  for (const f of filas.filter(x => x.accion === 'quitar reglas por título' || x.accion === 'pasar a datos').slice(0, max)) {
     try {
-      const d = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ userErrors{ field message } } }`,
-        { c: { id: f.coleccionId, sourcesToUpdate: [{ condition: { id: f.sourceId, inclusion: { conditionsToDelete: f.quitar.map(x => x.id) } } }] } }, V2026);
+      const inc = { conditionsToDelete: f.quitar.map(x => x.id), ...(f.arreglo ? { matchType: f.arreglo.matchType, conditionsToCreate: f.arreglo.crear } : {}) };
+      const d = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ collection{ sources{ ... on CollectionConditionsSource{ id inclusion{ conditions{ __typename ... on ${T_LISTA}{ id } ... on ${T_OBJETO}{ id } } } } } } userErrors{ field message } } }`,
+        { c: { id: f.coleccionId, sourcesToUpdate: [{ condition: { id: f.sourceId, inclusion: inc } }] } }, V2026);
       if (d.collectionUpdate.userErrors.length) throw new Error(d.collectionUpdate.userErrors.map(e => e.message).join('; '));
-      deshacer.colecciones.push({ id: f.coleccionId, title: f.titulo, sourceId: f.sourceId, condicionesAntes: f.quitar.map(x => ({ productTitle: { relation: x.relation, values: x.values, matchType: x.matchType || 'ANY' } })) });
+      const src = d.collectionUpdate.collection.sources.find(x => x.id === f.sourceId);
+      const antes = new Set((colecciones.find(c => c.id === f.coleccionId)?.sources || []).flatMap(x => x.conditions.map(y => y.id)));
+      const creadas = f.arreglo ? (src?.inclusion?.conditions || []).map(x => x.id).filter(id => id && !antes.has(id)) : [];
+      deshacer.colecciones.push({ id: f.coleccionId, title: f.titulo, sourceId: f.sourceId, matchTypeAntes: f.matchTypeAntes, creadas,
+        condicionesAntes: f.quitar.map(x => ({ productTitle: { relation: x.relation, values: x.values, matchType: x.matchType || 'ANY' } })) });
       ok++; log(`✅ ${f.titulo}`);
     } catch (e) { ko++; log(`❌ ${f.titulo}: ${e.message}`); }
     guardar('deshacer.json', deshacer);
@@ -730,7 +739,8 @@ async function deshacer(archivo) {
     for (const c of d.colecciones) {
       try {
         const r = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ userErrors{ message } } }`,
-          { c: { id: c.id, sourcesToUpdate: [{ condition: { id: c.sourceId, inclusion: { conditionsToCreate: c.condicionesAntes } } }] } }, V2026);
+          { c: { id: c.id, sourcesToUpdate: [{ condition: { id: c.sourceId, inclusion: { conditionsToCreate: c.condicionesAntes,
+            ...(c.creadas?.length ? { conditionsToDelete: c.creadas } : {}), ...(c.matchTypeAntes ? { matchType: c.matchTypeAntes } : {}) } } }] } }, V2026);
         if (r.collectionUpdate.userErrors.length) throw new Error(r.collectionUpdate.userErrors[0].message);
         ok++; log(`↩️ ${c.title}`);
       } catch (e) { ko++; log(`❌ ${c.title}: ${e.message}`); }

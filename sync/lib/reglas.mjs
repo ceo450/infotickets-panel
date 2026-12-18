@@ -59,7 +59,8 @@ function casaFuente(src, ficha, titulo, campos, sinTitulo = false) {
 
 // products: [{ id, title, nuevo, status, participants:[ids], competition, city, cols:Set(ids) }]
 // colecciones: [{ id, title, sources:[{ id, matchType, conditions:[…], selections:Set(productIds) }] }]
-export function planReglasTitulo(products, colecciones, campos) {
+// defs: { participants, competition } ids de definición (para crear reglas nuevas)
+export function planReglasTitulo(products, colecciones, campos, defs = {}) {
   const filas = [];
   for (const c of colecciones) {
     const fuentes = c.sources || [];
@@ -78,16 +79,41 @@ export function planReglasTitulo(products, colecciones, campos) {
     const base = { coleccionId: c.id, titulo: c.title, fichas: miembros.length, reglasTitulo: fuentes.flatMap(s => (s.conditions || []).filter(x => x.__typename === T_TITULO).flatMap(x => x.values)),
       otras: otras.map(x => x.__typename.replace('CollectionSourceInclusionCondition', '')), pierdeConTitulos: pierdeConTitulos.length, entranConTitulos: entranConTitulos.length,
       pierdeSinTitulos: pierdeSinTitulos.length };
-    let accion, motivo = '';
-    if (otras.length && !pierdeSinTitulos.length && fuentes.length === 1) { accion = 'quitar reglas por título'; motivo = `sus reglas de ${[...new Set(base.otras)].join(', ')} ya recogen sus ${miembros.length} fichas`; }
-    else if (!pierdeConTitulos.length && !entranConTitulos.length) { accion = 'sin cambios'; motivo = otras.length ? 'perdería fichas sin las reglas por título, pero los títulos de esas fichas no cambian' : 'solo reglas por título y sus fichas no cambian de título (conciertos, tenis…)'; }
+    // Fichas que se pierden «con razón»: la colección tiene reglas de datos (equipo, competición, ciudad) y la ficha,
+    // que tiene equipos, no las cumple (p. ej. la Supercopa en Estambul sale de Barcelona Tickets; un partido del Eibar femenino sale de SD Eibar Tickets)
+    const conRazon = p => otras.length && p.participants.length && otras.every(x => casaRegla(x, p, p.nuevo, campos) === false);
+    const pierdeReal = pierdeConTitulos.filter(p => !conRazon(p));
+    const pierdeSinReal = pierdeSinTitulos.filter(p => !conRazon(p));
+    const fuera = pierdeSinTitulos.filter(conRazon);
+    let accion, motivo = '', arreglo = null;
+    const comun = lista => lista.length ? lista.reduce((a, b) => a.filter(x => b.includes(x))) : [];
+    if (otras.length && !pierdeSinReal.length && fuentes.length === 1) {
+      accion = 'quitar reglas por título';
+      motivo = `sus reglas de ${[...new Set(base.otras)].join(', ')} ya recogen sus fichas` + (fuera.length ? `; deja fuera ${fuera.length} que no le tocan (${ej(fuera).join(' / ')})` : '');
+    } else if (!otras.length && fuentes.length === 1 && miembros.length && /\baway\b/i.test(c.title)) {
+      accion = 'revisar'; motivo = 'colección «Away»: con el filtro Local / Visitante de la página del equipo sobra (propuesta: redirigirla a la colección del equipo)';
+    } else if (!otras.length && fuentes.length === 1 && miembros.length && (pierdeConTitulos.length || entranConTitulos.length)) {
+      // Colecciones solo por título que se pueden pasar a datos
+      const equipos = comun(miembros.map(p => p.participants)), comps = comun(miembros.map(p => p.competition ? [p.competition] : []));
+      if (/champions league/i.test(c.title) && equipos.length === 1 && comps.length === 1 && defs.participants && defs.competition) {
+        arreglo = { tipo: 'equipo + competición', matchType: 'ALL', crear: [{ metafieldMetaobjectList: { definitionId: defs.participants, matchType: 'ANY', relation: 'INCLUDES', values: equipos } }, { metafieldMetaobject: { definitionId: defs.competition, relation: 'EQUALS', value: comps[0] } }] };
+      } else if (equipos.length === 1 && defs.participants) {
+        arreglo = { tipo: 'equipo', matchType: 'ANY', crear: [{ metafieldMetaobjectList: { definitionId: defs.participants, matchType: 'ANY', relation: 'INCLUDES', values: equipos } }] };
+      } else if (comps.length === 1 && defs.competition) {
+        arreglo = { tipo: 'competición', matchType: 'ANY', crear: [{ metafieldMetaobject: { definitionId: defs.competition, relation: 'EQUALS', value: comps[0] } }] };
+      }
+      if (arreglo) { accion = 'pasar a datos'; motivo = `sus reglas por título se sustituyen por la de ${arreglo.tipo} (sacada de sus ${miembros.length} fichas)`; }
+    }
+    if (accion) { /* ya decidido */ }
+    else if (otras.length && !pierdeSinTitulos.length && fuentes.length === 1) { accion = 'quitar reglas por título'; motivo = `sus reglas de ${[...new Set(base.otras)].join(', ')} ya recogen sus ${miembros.length} fichas`; }
+    else if (!pierdeReal.length && !entranConTitulos.length) { accion = 'sin cambios'; motivo = otras.length ? 'perdería fichas sin las reglas por título, pero los títulos de esas fichas no cambian' : 'solo reglas por título y sus fichas no cambian de título (conciertos, tenis…)'; }
     else {
       accion = 'revisar';
-      motivo = [pierdeConTitulos.length ? `perdería ${pierdeConTitulos.length} fichas al cambiar los títulos (p. ej. ${ej(pierdeConTitulos).join(' / ')})` : '',
+      motivo = [pierdeReal.length ? `perdería ${pierdeReal.length} fichas al cambiar los títulos (p. ej. ${ej(pierdeReal).join(' / ')})` : '',
         entranConTitulos.length ? `entrarían ${entranConTitulos.length} fichas que no estaban (p. ej. ${ej(entranConTitulos).join(' / ')})` : ''].filter(Boolean).join(' · ');
     }
-    filas.push({ ...base, accion, motivo, sourceId: fuentes[0]?.id, quitar: fuentes.flatMap(s => (s.conditions || []).filter(x => x.__typename === T_TITULO)) });
+    filas.push({ ...base, accion, motivo, arreglo, sourceId: fuentes[0]?.id, matchTypeAntes: fuentes[0]?.matchType, quitar: fuentes.flatMap(s => (s.conditions || []).filter(x => x.__typename === T_TITULO)) });
   }
-  const orden = { revisar: 0, 'quitar reglas por título': 1, 'sin cambios': 2 };
+  const orden = { revisar: 0, 'pasar a datos': 1, 'quitar reglas por título': 2, 'sin cambios': 3 };
   return filas.sort((a, b) => orden[a.accion] - orden[b.accion] || b.fichas - a.fichas);
 }
