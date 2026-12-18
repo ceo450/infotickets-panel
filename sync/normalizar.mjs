@@ -4,6 +4,7 @@
 //   node normalizar.mjs --tarea paises --escribir          aplica (custom.country a código ISO)
 //   node normalizar.mjs --tarea colecciones                prueba
 //   node normalizar.mjs --tarea colecciones --escribir     añade la regla de participantes a las colecciones de equipo
+//   node normalizar.mjs --tarea ciudades                   inventario de ciudades (solo prueba, no cambia nada)
 //   node normalizar.mjs --deshacer informe/deshacer.json   devuelve lo cambiado por una ejecución "escribir"
 //   --max N   tope de cambios (por defecto, sin tope)
 //
@@ -14,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gql, loadParticipants } from './lib/shopify.mjs';
 import { cargarPermitidos } from './lib/paises.mjs';
+import { inventarioCiudades } from './lib/ciudades.mjs';
 import { planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones, planCompeticionFichas, planColeccionesCompeticion, condicionCompeticion, TIPO_COMPETICION } from './lib/normalizar.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -286,6 +288,42 @@ async function competicionColecciones() {
   if (ko) process.exitCode = 1;
 }
 
+// ---------- Ciudades (solo inventario, no cambia nada; decidido el 18 dic: lista de ciudades por área metropolitana) ----------
+async function ciudades() {
+  const products = []; let after = null;
+  do {
+    const d = await gql(`query($a:String){ products(first:250, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
+      nodes{ title u: metafield(namespace:"custom", key:"ubicacion"){ value } e: metafield(namespace:"custom", key:"estadio"){ value }
+        c: metafield(namespace:"custom", key:"country"){ value } p: metafield(namespace:"event", key:"participants"){ value } } } }`, { a: after });
+    products.push(...d.products.nodes.map(n => ({ title: n.title, ubicacion: n.u?.value || '', estadio: n.e?.value || '', pais: (n.c?.value || '').trim(), futbol: !!n.p?.value })));
+    after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
+    if (products.length % 1000 < 250) log(`… ${products.length} fichas leídas`);
+  } while (after);
+  const cols = []; after = null;
+  do {
+    const d = await gql(`query($a:String){ collections(first:100, after:$a){ pageInfo{ hasNextPage endCursor } nodes{ id title productsCount{ count } } } }`, { a: after }, V2026);
+    cols.push(...d.collections.nodes.map(c => ({ id: c.id, title: c.title, n: c.productsCount?.count ?? '' })));
+    after = d.collections.pageInfo.hasNextPage ? d.collections.pageInfo.endCursor : null;
+  } while (after);
+  const { filas, porCiudad, coleccionesSueltas } = inventarioCiudades(products, cols);
+  const n = c => filas.filter(f => f.como === c).reduce((s, f) => s + f.fichas, 0);
+  guardar('informe.json', { tarea: 'ciudades', fichas: products.length, porCiudad, filas, coleccionesSueltas });
+  guardar('informe.csv', csv(['Valor escrito en la ficha (Ubicación)', 'País', 'Ciudad propuesta', 'Cómo', 'Fichas', 'De fútbol', 'Estadios', 'Ejemplos'],
+    filas.map(f => [f.escrito, f.pais || '(sin país)', f.ciudad, f.como, f.fichas, f.futbol, f.estadios.join(' / '), f.ejemplos.join(' / ')])));
+  guardar('ciudades.csv', csv(['Ciudad propuesta', 'País', 'Fichas', 'De fútbol', 'Valores que agrupa', 'Colección de ciudad que ya existe', 'Fichas hoy en esa colección', 'ID colección'],
+    porCiudad.map(c => [c.ciudad, c.pais, c.fichas, c.futbol, c.valores.join(' / '), c.coleccion, c.coleccionFichas, c.coleccionId])));
+  let md = `## Ciudades (inventario, no cambia nada)\n\nFichas activas y en borrador: **${products.length}** · valores distintos de Ubicación: **${filas.length}** · ciudades propuestas: **${porCiudad.length}**\n\n`;
+  md += `Fichas por cómo se ha propuesto la ciudad: igual **${n('igual')}** · escrita de otra forma o de varias **${n('escrita de otra forma') + n('escrita de varias formas')}** · área metropolitana **${n('área metropolitana')}** · a revisar **${n('revisar (¿área metropolitana?)')}** · sin ubicación **${n('sin ubicación')}**\n\n`;
+  const metro = filas.filter(f => f.como === 'área metropolitana' || f.como.startsWith('revisar'));
+  if (metro.length) md += `### Área metropolitana (revisar)\n\n| Escrito en la ficha | País | Ciudad propuesta | Fichas | Cómo |\n|---|---|---|---|---|\n` + metro.map(f => `| ${f.escrito} | ${f.pais} | ${f.ciudad} | ${f.fichas} | ${f.como} |`).join('\n') + '\n\n';
+  md += `### Ciudades con colección de ciudad\n\n| Ciudad | País | Fichas propuestas | Colección | Fichas hoy en la colección |\n|---|---|---|---|---|\n` + porCiudad.filter(c => c.coleccion).map(c => `| ${c.ciudad} | ${c.pais} | ${c.fichas} | ${c.coleccion} | ${c.coleccionFichas} |`).join('\n') + '\n\n';
+  if (coleccionesSueltas.length) md += `### Colecciones de ciudad sin ninguna ficha propuesta\n\n` + coleccionesSueltas.map(c => `- ${c.title} (${c.n} fichas hoy)`).join('\n') + '\n\n';
+  md += `### Las 40 ciudades con más fichas\n\n| Ciudad | País | Fichas | Valores que agrupa |\n|---|---|---|---|\n` + porCiudad.slice(0, 40).map(c => `| ${c.ciudad} | ${c.pais} | ${c.fichas} | ${c.valores.join(' / ')} |`).join('\n') + '\n\n';
+  const sinUb = filas.filter(f => f.como === 'sin ubicación');
+  if (sinUb.length) md += `### Sin ubicación\n\n` + sinUb.map(f => `- ${f.pais || 'sin país'}: ${f.fichas} fichas (p. ej. ${f.ejemplos.join(' / ')})`).join('\n') + '\n\n';
+  resumen(md + '_Lista completa: informe.csv (por valor escrito) y ciudades.csv (por ciudad propuesta)._\n');
+}
+
 // ---------- Deshacer ----------
 async function deshacer(archivo) {
   const d = JSON.parse(fs.readFileSync(archivo, 'utf8'));
@@ -349,8 +387,9 @@ try {
   else if (tarea === 'colecciones') await colecciones();
   else if (tarea === 'competicion-fichas') await competicionFichas();
   else if (tarea === 'competicion-colecciones') await competicionColecciones();
+  else if (tarea === 'ciudades') { if (escribir) throw new Error('La tarea ciudades solo tiene modo prueba (inventario)'); await ciudades(); }
   else if (tarea === 'competiciones') { if (escribir) throw new Error('La tarea competiciones solo tiene modo prueba (inventario)'); await competiciones(); }
-  else throw new Error('Indica --tarea paises, colecciones o competiciones');
+  else throw new Error('Indica --tarea paises, colecciones, competiciones, competicion-fichas, competicion-colecciones o ciudades');
 } catch (e) {
   resumen(`## ❌ Error\n\n${e.message}\n`);
   console.error(e);
