@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { gql, loadParticipants } from './lib/shopify.mjs';
 import { cargarPermitidos } from './lib/paises.mjs';
 import { proponerNombres, tituloLimpio } from './lib/titulos.mjs';
+import { planReglasTitulo, T_TITULO, T_LISTA, T_OBJETO } from './lib/reglas.mjs';
 import { inventarioCiudades, listaCiudades, planCiudadFichas, planColeccionesCiudad, condicionCiudad, TIPO_CIUDAD, TIPO_LISTA, TIPO_TITULO, COLECCIONES_CIUDAD } from './lib/ciudades.mjs';
 import { planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones, planCompeticionFichas, planColeccionesCompeticion, condicionCompeticion, TIPO_COMPETICION } from './lib/normalizar.mjs';
 
@@ -579,6 +580,129 @@ async function titulos() {
   if (ko) process.exitCode = 1;
 }
 
+// ---------- Reglas por título de las colecciones (simulación antes de limpiar títulos) ----------
+async function reglasTitulo() {
+  // 1) fichas con lo que hace falta para evaluar reglas y su título limpio
+  const products = []; let after = null;
+  do {
+    const d = await gql(`query($a:String){ products(first:25, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
+      nodes{ id title status c: metafield(namespace:"custom", key:"competicion"){ value } p: metafield(namespace:"event", key:"participants"){ value }
+        k: metafield(namespace:"event", key:"competition"){ value } y: metafield(namespace:"event", key:"city"){ value }
+        collections(first:60){ nodes{ id } } } } }`, { a: after }, V2026);
+    for (const n of d.products.nodes) {
+      let ps = []; try { ps = JSON.parse(n.p?.value || '[]'); } catch {}
+      products.push({ id: n.id, title: n.title, status: n.status, comp: n.c?.value || '', participants: ps, competition: n.k?.value || '', city: n.y?.value || '', cols: new Set(n.collections.nodes.map(c => c.id)) });
+    }
+    after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
+    if (products.length % 1000 < 25) log(`… ${products.length} fichas leídas`);
+  } while (after);
+  // título limpio: con el nombre en la web ya puesto o, si aún no, con el propuesto
+  const participants = await loadParticipants();
+  let competiciones = [];
+  try { competiciones = (await cargarCompeticiones()).flatMap(c => [c.name.replace(/\s*\(.*\)$/, ''), ...c.alias]); } catch {}
+  const propuestas = new Map(proponerNombres(products.filter(p => p.participants.length), participants, competiciones).map(f => [f.id, f.propuesta]));
+  const porId = new Map(participants.map(p => [p.id, { ...p, nombreWeb: p.nombreWeb || propuestas.get(p.id) || '' }]));
+  for (const p of products) {
+    const t = p.participants.length ? tituloLimpio(p.participants.map(id => porId.get(id))).titulo : '';
+    p.nuevo = t || p.title;
+  }
+  // 2) colecciones con sus reglas
+  const cols = []; after = null;
+  do {
+    const d = await gql(`query($a:String){ collections(first:50, after:$a){ pageInfo{ hasNextPage endCursor }
+      nodes{ id title sources{ __typename ... on CollectionConditionsSource{ id inclusion{ matchType conditions{ __typename
+        ... on ${T_TITULO}{ id relation values matchType }
+        ... on ${T_LISTA}{ id definition{ id } matchType values{ id } }
+        ... on ${T_OBJETO}{ id definition{ id } relation value{ id } } } } } } } } }`, { a: after }, V2026);
+    cols.push(...d.collections.nodes);
+    after = d.collections.pageInfo.hasNextPage ? d.collections.pageInfo.endCursor : null;
+  } while (after);
+  const conTitulo = cols.filter(c => (c.sources || []).some(s => s.inclusion?.conditions?.some(x => x.__typename === T_TITULO)));
+  // fichas elegidas a mano en esas colecciones
+  for (const c of conTitulo) for (const s of c.sources) {
+    if (!s.inclusion) continue;
+    const d = await gql(`query($id:ID!){ collection(id:$id){ sources{ ... on CollectionConditionsSource{ id inclusion{ selections(first:250){ nodes{ product{ id } } } } } } } }`, { id: c.id }, V2026);
+    const src = d.collection.sources.find(x => x.id === s.id);
+    s.selections = new Set((src?.inclusion?.selections?.nodes || []).map(n => n.product?.id).filter(Boolean));
+  }
+  const colecciones = conTitulo.map(c => ({ id: c.id, title: c.title, sources: c.sources.filter(s => s.inclusion).map(s => ({ id: s.id, matchType: s.inclusion.matchType, conditions: s.inclusion.conditions, selections: s.selections || new Set() })) }));
+  // qué campo de la ficha es cada definición
+  const defs = await gql(`{ a: metafieldDefinitions(first:1, ownerType:PRODUCT, namespace:"event", key:"participants"){ nodes{ id } }
+    b: metafieldDefinitions(first:1, ownerType:PRODUCT, namespace:"event", key:"competition"){ nodes{ id } }
+    c: metafieldDefinitions(first:1, ownerType:PRODUCT, namespace:"event", key:"city"){ nodes{ id } } }`, {}, V2026);
+  const campos = new Map([[defs.a.nodes[0]?.id, 'participants'], [defs.b.nodes[0]?.id, 'competition'], [defs.c.nodes[0]?.id, 'city']]);
+
+  const filas = planReglasTitulo(products, colecciones, campos);
+  const n = a => filas.filter(f => f.accion === a).length;
+  guardar('informe.json', { tarea: 'reglas-titulo', escribir, filas: filas.map(({ quitar, ...f }) => f) });
+  guardar('informe.csv', csv(['Colección', 'Fichas', 'Reglas por título', 'Otras reglas', 'Acción', 'Motivo', 'Pierde al cambiar títulos', 'Entran al cambiar títulos', 'Pierde sin reglas por título', 'ID'],
+    filas.map(f => [f.titulo, f.fichas, f.reglasTitulo.join(' | '), [...new Set(f.otras)].join(', '), f.accion, f.motivo, f.pierdeConTitulos, f.entranConTitulos, f.pierdeSinTitulos, f.coleccionId])));
+  let md = `## Reglas por título de las colecciones (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nColecciones con reglas por título: **${filas.length}** · quitar reglas por título **${n('quitar reglas por título')}** · sin cambios **${n('sin cambios')}** · para revisar **${n('revisar')}**\n\n`;
+  md += `Simulado con los títulos limpios «Local vs Visitante» (con el nombre en la web propuesto donde aún no lo hay).\n\n`;
+  const rev = filas.filter(f => f.accion === 'revisar');
+  if (rev.length) md += `### Para revisar (no se tocan)\n\n| Colección | Fichas | Reglas por título | Qué pasa |\n|---|---|---|---|\n` + rev.map(f => `| ${f.titulo} | ${f.fichas} | ${f.reglasTitulo.join(' · ')} | ${f.motivo} |`).join('\n') + '\n\n';
+  md += `### Se les quitan las reglas por título\n\n` + filas.filter(f => f.accion === 'quitar reglas por título').map(f => `${f.titulo} (${f.fichas})`).join(' · ') + '\n\n';
+  if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada. Lista completa en informe.csv._\n'); return; }
+
+  const deshacer = { tarea: 'reglas-titulo', fecha: new Date().toISOString(), colecciones: [] };
+  let ok = 0, ko = 0;
+  for (const f of filas.filter(x => x.accion === 'quitar reglas por título').slice(0, max)) {
+    try {
+      const d = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ userErrors{ field message } } }`,
+        { c: { id: f.coleccionId, sourcesToUpdate: [{ condition: { id: f.sourceId, inclusion: { conditionsToDelete: f.quitar.map(x => x.id) } } }] } }, V2026);
+      if (d.collectionUpdate.userErrors.length) throw new Error(d.collectionUpdate.userErrors.map(e => e.message).join('; '));
+      deshacer.colecciones.push({ id: f.coleccionId, title: f.titulo, sourceId: f.sourceId, condicionesAntes: f.quitar.map(x => ({ productTitle: { relation: x.relation, values: x.values, matchType: x.matchType || 'ANY' } })) });
+      ok++; log(`✅ ${f.titulo}`);
+    } catch (e) { ko++; log(`❌ ${f.titulo}: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+  }
+  resumen(md + `### Resultado\n\n✅ ${ok} colecciones sin reglas por título · ❌ ${ko} con error\n\nPara deshacer: modo **deshacer** con el número de esta ejecución.\n`);
+  if (ko) process.exitCode = 1;
+}
+
+// ---------- Plantilla agregador (escribir solo el día del lanzamiento, tras publicar la copia del tema) ----------
+async function plantilla() {
+  const products = []; let after = null;
+  do {
+    const d = await gql(`query($a:String){ products(first:250, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
+      nodes{ id title status templateSuffix p: metafield(namespace:"event", key:"participants"){ value } s: metafield(namespace:"suppliers", key:"active"){ value } } } }`, { a: after });
+    products.push(...d.products.nodes.map(n => ({ id: n.id, title: n.title, status: n.status, antes: n.templateSuffix || '', equipos: !!n.p?.value && n.p.value !== '[]', proveedores: !!n.s?.value && n.s.value !== '[]' })));
+    after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
+  } while (after);
+  // Regla del 26 nov: toda ficha con participantes y campos suppliers.* usa la plantilla nueva, aunque tenga un solo proveedor
+  const filas = products.map(p => ({ ...p, accion: p.antes === 'agregador' ? 'ya está' : p.equipos && p.proveedores ? 'cambiar' : 'se queda en la antigua',
+    motivo: p.equipos && !p.proveedores ? 'sin proveedor activo' : !p.equipos ? 'sin equipos (conciertos, Euro 2028, fecha provisional…)' : '' }));
+  const n = a => filas.filter(f => f.accion === a).length;
+  guardar('informe.json', { tarea: 'plantilla', escribir, filas });
+  guardar('informe.csv', csv(['Ficha', 'Estado', 'Plantilla actual', 'Acción', 'Motivo', 'ID'], filas.map(f => [f.title, f.status, f.antes || '(por defecto)', f.accion, f.motivo, f.id])));
+  let md = `## Plantilla agregador (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nFichas: **${filas.length}** · pasan a la plantilla agregador **${n('cambiar')}** · ya están **${n('ya está')}** · se quedan en la antigua **${n('se queda en la antigua')}**\n\n`;
+  const sinProv = filas.filter(f => f.motivo === 'sin proveedor activo');
+  if (sinProv.length) md += `### Con equipos pero sin proveedor activo (se quedan en la antigua)\n\n` + sinProv.slice(0, 30).map(f => `- ${f.title}`).join('\n') + '\n\n';
+  md += `> Se lanza en escribir solo el día del lanzamiento, DESPUÉS de publicar la copia del tema: la plantilla agregador solo existe en la copia.\n\n`;
+  if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada._\n'); return; }
+  // seguridad: la plantilla tiene que existir en el tema publicado
+  let tema = null;
+  try { tema = await gql(`{ themes(first:1, roles:[MAIN]){ nodes{ id name files(filenames:["templates/product.agregador.json"]){ nodes{ filename } } } } }`); }
+  catch (e) { log(`⚠️ No se ha podido comprobar el tema publicado (${e.message.slice(0, 120)}); sigo: compruébalo a mano antes`); }
+  if (tema && !tema.themes.nodes[0]?.files?.nodes?.length) throw new Error(`El tema publicado (${tema.themes.nodes[0]?.name}) no tiene la plantilla product.agregador: publica antes la copia del tema`);
+
+  const hacer = filas.filter(f => f.accion === 'cambiar').slice(0, max);
+  const deshacer = { tarea: 'plantilla', fecha: new Date().toISOString(), fichas: [] };
+  let ok = 0, ko = 0;
+  for (let i = 0; i < hacer.length; i += 10) {
+    const lote = hacer.slice(i, i + 10);
+    const q = lote.map((f, k) => `m${k}: productUpdate(product:{ id:"${f.id}", templateSuffix:"agregador" }){ userErrors{ message } }`).join('\n');
+    try {
+      const d = await gql(`mutation{ ${q} }`);
+      lote.forEach((f, k) => { if (d[`m${k}`].userErrors.length) { ko++; log(`❌ ${f.title}: ${d[`m${k}`].userErrors[0].message}`); } else { ok++; deshacer.fichas.push({ id: f.id, antes: f.antes }); } });
+    } catch (e) { ko += lote.length; log(`❌ lote: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+    if ((i / 10) % 20 === 0) log(`… ${ok} fichas en la plantilla agregador`);
+  }
+  resumen(md + `### Resultado\n\n✅ ${ok} fichas en la plantilla agregador · ❌ ${ko} con error\n\nPara deshacer: modo **deshacer** con el número de esta ejecución.\n`);
+  if (ko) process.exitCode = 1;
+}
+
 // ---------- Deshacer ----------
 async function deshacer(archivo) {
   const d = JSON.parse(fs.readFileSync(archivo, 'utf8'));
@@ -592,6 +716,24 @@ async function deshacer(archivo) {
         if (r.metafieldsSet.userErrors.length) throw new Error(r.metafieldsSet.userErrors[0].message);
         ok += lote.length;
       } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
+    }
+  } else if (d.tarea === 'plantilla') {
+    for (let i = 0; i < d.fichas.length; i += 10) {
+      const lote = d.fichas.slice(i, i + 10);
+      const q = lote.map((f, k) => `m${k}: productUpdate(product:{ id:"${f.id}", templateSuffix:${JSON.stringify(f.antes || '')} }){ userErrors{ message } }`).join('\n');
+      try {
+        const r = await gql(`mutation{ ${q} }`);
+        lote.forEach((f, k) => { if (r[`m${k}`].userErrors.length) ko++; else ok++; });
+      } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
+    }
+  } else if (d.tarea === 'reglas-titulo') {
+    for (const c of d.colecciones) {
+      try {
+        const r = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ userErrors{ message } } }`,
+          { c: { id: c.id, sourcesToUpdate: [{ condition: { id: c.sourceId, inclusion: { conditionsToCreate: c.condicionesAntes } } }] } }, V2026);
+        if (r.collectionUpdate.userErrors.length) throw new Error(r.collectionUpdate.userErrors[0].message);
+        ok++; log(`↩️ ${c.title}`);
+      } catch (e) { ko++; log(`❌ ${c.title}: ${e.message}`); }
     }
   } else if (d.tarea === 'nombres-web') {
     for (const c of d.equipos) {
@@ -679,6 +821,8 @@ try {
   else if (tarea === 'competicion-fichas') await competicionFichas();
   else if (tarea === 'competicion-colecciones') await competicionColecciones();
   else if (tarea === 'nombres-web') await nombresWeb();
+  else if (tarea === 'reglas-titulo') await reglasTitulo();
+  else if (tarea === 'plantilla') await plantilla();
   else if (tarea === 'titulos') await titulos();
   else if (tarea === 'ciudades-lista') await ciudadesLista();
   else if (tarea === 'ciudad-fichas') await ciudadFichas();
