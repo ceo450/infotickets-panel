@@ -69,3 +69,18 @@ test('planReglasTitulo: pasar a datos y pérdidas con razón', () => {
   assert.match(de('Barcelona Tickets').motivo, /deja fuera 1/);
   assert.equal(de('FC Barcelona Away Tickets').accion, 'revisar');
 });
+
+test('planReglasTitulo: una colección de equipo nunca recibe la liga entera', () => {
+  const D = { participants: 'def-p', competition: 'def-c' };
+  const fichas = [
+    f('1', 'Excelsior Rotterdam vs Ajax Eredivisie', 'Excelsior vs Ajax', ['exc', 'aja'], 'ere', ['c-exc']),
+    f('2', 'Excelsior Rotterdam vs PSV Eredivisie', 'Excelsior vs PSV', ['exc', 'psv'], 'ere', ['c-exc']),
+    f('3', 'Excelsior Rotterdam vs Twente Eredivisie 2030', 'Excelsior Rotterdam vs Twente Eredivisie 2030', [], 'ere', ['c-exc']),
+    ...Array.from({ length: 20 }, (_, i) => f(`x${i}`, `Otro ${i} vs Otro Eredivisie`, `Otro ${i} vs Otro`, [`o${i}`, 'oo'], 'ere', [])),
+  ];
+  const cols = [{ id: 'c-exc', title: 'Excelsior Rotterdam Tickets', sources: [{ id: 's', matchType: 'ALL', conditions: [tit('a', 'Excelsior Rotterdam vs')], selections: new Set() }] }];
+  const r = planReglasTitulo(fichas, cols, campos, D)[0];
+  assert.equal(r.accion, 'pasar a datos');
+  assert.match(r.arreglo.tipo, /^equipo/);
+  assert.equal(r.arreglo.conservarTitulo, true);
+});

@@ -653,7 +653,8 @@ async function reglasTitulo() {
   let ok = 0, ko = 0;
   for (const f of filas.filter(x => x.accion === 'quitar reglas por título' || x.accion === 'pasar a datos').slice(0, max)) {
     try {
-      const inc = { conditionsToDelete: f.quitar.map(x => x.id), ...(f.arreglo ? { matchType: f.arreglo.matchType, conditionsToCreate: f.arreglo.crear } : {}) };
+      const borrar = f.arreglo?.conservarTitulo ? [] : f.quitar.map(x => x.id);
+      const inc = { ...(borrar.length ? { conditionsToDelete: borrar } : {}), ...(f.arreglo ? { matchType: f.arreglo.matchType, conditionsToCreate: f.arreglo.crear } : {}) };
       const d = await gql(`mutation($c:CollectionUpdateInput!){ collectionUpdate(collection:$c){ collection{ sources{ ... on CollectionConditionsSource{ id inclusion{ conditions{ __typename ... on ${T_LISTA}{ id } ... on ${T_OBJETO}{ id } } } } } } userErrors{ field message } } }`,
         { c: { id: f.coleccionId, sourcesToUpdate: [{ condition: { id: f.sourceId, inclusion: inc } }] } }, V2026);
       if (d.collectionUpdate.userErrors.length) throw new Error(d.collectionUpdate.userErrors.map(e => e.message).join('; '));
@@ -661,7 +662,7 @@ async function reglasTitulo() {
       const antes = new Set((colecciones.find(c => c.id === f.coleccionId)?.sources || []).flatMap(x => x.conditions.map(y => y.id)));
       const creadas = f.arreglo ? (src?.inclusion?.conditions || []).map(x => x.id).filter(id => id && !antes.has(id)) : [];
       deshacer.colecciones.push({ id: f.coleccionId, title: f.titulo, sourceId: f.sourceId, matchTypeAntes: f.matchTypeAntes, creadas,
-        condicionesAntes: f.quitar.map(x => ({ productTitle: { relation: x.relation, values: x.values, matchType: x.matchType || 'ANY' } })) });
+        condicionesAntes: borrar.length ? f.quitar.map(x => ({ productTitle: { relation: x.relation, values: x.values, matchType: x.matchType || 'ANY' } })) : [] });
       ok++; log(`✅ ${f.titulo}`);
     } catch (e) { ko++; log(`❌ ${f.titulo}: ${e.message}`); }
     guardar('deshacer.json', deshacer);

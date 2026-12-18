@@ -94,12 +94,20 @@ export function planReglasTitulo(products, colecciones, campos, defs = {}) {
       accion = 'revisar'; motivo = 'colección «Away»: con el filtro Local / Visitante de la página del equipo sobra (propuesta: redirigirla a la colección del equipo)';
     } else if (!otras.length && fuentes.length === 1 && miembros.length && (pierdeConTitulos.length || entranConTitulos.length)) {
       // Colecciones solo por título que se pueden pasar a datos
-      const equipos = comun(miembros.map(p => p.participants)), comps = comun(miembros.map(p => p.competition ? [p.competition] : []));
-      if (/champions league/i.test(c.title) && equipos.length === 1 && comps.length === 1 && defs.participants && defs.competition) {
-        arreglo = { tipo: 'equipo + competición', matchType: 'ALL', crear: [{ metafieldMetaobjectList: { definitionId: defs.participants, matchType: 'ANY', relation: 'INCLUDES', values: equipos } }, { metafieldMetaobject: { definitionId: defs.competition, relation: 'EQUALS', value: comps[0] } }] };
-      } else if (equipos.length === 1 && defs.participants) {
-        arreglo = { tipo: 'equipo', matchType: 'ANY', crear: [{ metafieldMetaobjectList: { definitionId: defs.participants, matchType: 'ANY', relation: 'INCLUDES', values: equipos } }] };
-      } else if (comps.length === 1 && defs.competition) {
+      const conEquipos = miembros.filter(p => p.participants.length), sinEquipos = miembros.filter(p => !p.participants.length);
+      const equipos = comun(conEquipos.map(p => p.participants));
+      const conComp = miembros.filter(p => p.competition);
+      const comps = conComp.length === miembros.length ? comun(miembros.map(p => [p.competition])) : [];
+      // la regla de competición solo si la colección ya tiene casi toda la competición (si no, metería la liga entera en una página de equipo)
+      const totalComp = comps.length === 1 ? products.filter(p => p.competition === comps[0]).length : Infinity;
+      const compVale = comps.length === 1 && totalComp <= miembros.length * 1.1 + 2;
+      const creaEquipo = v => ({ metafieldMetaobjectList: { definitionId: defs.participants, matchType: 'ANY', relation: 'INCLUDES', values: v } });
+      if (/champions league/i.test(c.title) && equipos.length === 1 && comps.length === 1 && !sinEquipos.length && defs.participants && defs.competition) {
+        arreglo = { tipo: 'equipo + competición', matchType: 'ALL', crear: [creaEquipo(equipos), { metafieldMetaobject: { definitionId: defs.competition, relation: 'EQUALS', value: comps[0] } }] };
+      } else if (!/champions league/i.test(c.title) && equipos.length === 1 && conEquipos.length && defs.participants) {
+        // si quedan fichas antiguas sin equipos (fecha provisional…), se conserva también la regla por título para no perderlas
+        arreglo = { tipo: sinEquipos.length ? 'equipo (y se conserva la de título por sus fichas sin equipos)' : 'equipo', matchType: 'ANY', crear: [creaEquipo(equipos)], conservarTitulo: sinEquipos.length > 0 };
+      } else if (compVale && defs.competition) {
         arreglo = { tipo: 'competición', matchType: 'ANY', crear: [{ metafieldMetaobject: { definitionId: defs.competition, relation: 'EQUALS', value: comps[0] } }] };
       }
       if (arreglo) { accion = 'pasar a datos'; motivo = `sus reglas por título se sustituyen por la de ${arreglo.tipo} (sacada de sus ${miembros.length} fichas)`; }
