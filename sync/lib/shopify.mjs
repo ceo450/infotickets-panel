@@ -120,6 +120,12 @@ export async function loadCompetitions() {
   return nodes.map(n => { const f = fieldsOf(n); return { id: n.id, handle: n.handle, name: f.name || n.handle, alias: jsonList(f.alias), activa: f.activa !== 'false', coleccion: f.coleccion || null }; });
 }
 
+// Lista de ciudades (metaobject city, 18 dic): para poner event.city a las fichas nuevas
+export async function loadCities() {
+  const nodes = await paged(`query($a:String){ metaobjects(type:"city", first:250, after:$a){ pageInfo{hasNextPage endCursor} nodes{ id handle fields{ key value } } } }`, d => d.metaobjects);
+  return nodes.map(n => { const f = fieldsOf(n); return { id: n.id, handle: n.handle, name: f.name || n.handle, pais: f.pais || '', alias: jsonList(f.alias), coleccion: f.coleccion || null }; });
+}
+
 // Claves (match_key) de las fichas que Miquel rechazó en el panel: no se vuelven a proponer.
 export async function loadRechazadas() {
   const nodes = await paged(

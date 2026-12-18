@@ -10,12 +10,15 @@
 // Seguridad: tope de cambios por ejecución, freno si salen demasiadas bajas y un archivo
 // deshacer.json con el valor anterior de cada campo tocado y las fichas creadas.
 
+import { tituloLimpio, nombreCorto } from './titulos.mjs';
+import { resolverCiudades } from './ciudades.mjs';
 import { norm } from './participants.mjs';
 import { paisPermitido } from './paises.mjs';
 import { mapaAlias } from './normalizar.mjs';
 
 export const ETIQUETA_PENDIENTE = 'pendiente-aprobacion';
 export const ETIQUETA_RECHAZADA = 'rechazada';
+export const PLANTILLA_NUEVA = 'agregador'; // desde el lanzamiento (interruptor LANZADO en sync/lanzamiento.mjs)
 export const PLANTILLA_ANTIGUA = 'viagogo-products'; // hasta el lanzamiento (Bloque 6) las fichas nuevas salen como las migradas
 const AVISO_AFILIACION = 'Some links on this page may lead to affiliate sites, which means Infotickets could earn a commission if you make a purchase, at no extra cost to you.';
 const MESES_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -85,15 +88,18 @@ export function cambiosFicha(row, { supplier, productos, mapaComp }) {
 }
 
 // Ficha nueva (borrador pendiente de aprobación).
-export function fichaNueva(row, { supplier, porCodigo, mapaComp }) {
+export function fichaNueva(row, { supplier, porCodigo, mapaComp, ciudadDe = () => null, lanzado = false }) {
   const ev = row.evento, pr = row.propuesta;
   const comp = competicionDe(ev, mapaComp);
   const [cl, cv] = pr.matchKey.split('|').slice(1);
   const L = porCodigo.get(cl), V = porCodigo.get(cv);
   const pais = paisDe(L) !== 'XX' ? paisDe(L) : paisDe(V);
   const flag = bandera(pais);
-  const titulo = flag ? `${pr.title} ${flag}` : pr.title; // hasta el Bloque 6 los títulos llevan bandera, como el resto
+  // Antes del lanzamiento, título con bandera como el resto; después, «Local vs Visitante» con el Nombre en la web
+  const limpio = lanzado ? tituloLimpio([L, V].map(p => p && { ...p, nombreWeb: p.nombreWeb || nombreCorto(p.name) })).titulo : '';
+  const titulo = limpio || (flag ? `${pr.title} ${flag}` : pr.title);
   const ciudad = L?.ciudad || '';
+  const ciudadLista = ciudadDe({ ubicacion: ciudad, estadio: ev.venue || '', pais: paisISO(pais) });
   const d = new Date(`${ev.date}T12:00:00Z`);
   const cuando = `${MESES_EN[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
   const P = supplier.prefijo;
@@ -107,6 +113,7 @@ export function fichaNueva(row, { supplier, porCodigo, mapaComp }) {
     ['custom', 'viagogo_url', 'url', pr.url], // botón de la plantilla antigua (decidido 11 dic, opción A)
     ['event', 'participants', 'list.metaobject_reference', JSON.stringify([L?.id, V?.id])],
     ['event', 'match_key', 'single_line_text_field', pr.matchKey],
+    ...(ciudadLista ? [['event', 'city', 'metaobject_reference', ciudadLista.id]] : []),
     ...(comp ? [['event', 'competition', 'metaobject_reference', comp.id], ['custom', 'competicion', 'single_line_text_field', comp.name]] : []),
     ['suppliers', `${P}_event_id`, 'single_line_text_field', String(ev.id)],
     ['suppliers', `${P}_url`, 'url', pr.url],
@@ -118,7 +125,7 @@ export function fichaNueva(row, { supplier, porCodigo, mapaComp }) {
     product: {
       title: titulo, handle: `${slug(pr.title)}-tickets`, status: 'DRAFT', vendor: 'Infotickets', productType: 'Tickets',
       tags: ['Tickets', ETIQUETA_PENDIENTE, `sync-${supplier.handle}`, ...(ev.time ? [] : ['hora-por-confirmar']), ...(comp ? [] : [ETIQUETA_SIN_COMPETICION])],
-      templateSuffix: PLANTILLA_ANTIGUA,
+      templateSuffix: lanzado ? PLANTILLA_NUEVA : PLANTILLA_ANTIGUA,
       seo: {
         title: `Buy ${pr.title} tickets | Infotickets.com`,
         description: `Find tickets for ${pr.title}${ciudad ? ` in ${ciudad}` : ''} on ${cuando}. Compare official and resale sellers and buy on their website.`,
@@ -131,7 +138,8 @@ export function fichaNueva(row, { supplier, porCodigo, mapaComp }) {
 }
 
 // Prepara la lista de operaciones aplicando los topes. No escribe nada.
-export function preparar(rows, { supplier, products, participants, competiciones = [], max = 50, maxBajasPct = 10 }) {
+export function preparar(rows, { supplier, products, participants, competiciones = [], ciudades = [], lanzado = false, max = 50, maxBajasPct = 10 }) {
+  const ciudadDe = resolverCiudades(ciudades);
   const productos = new Map(products.map(p => [p.id, p]));
   const mapaComp = mapaAlias(competiciones);
   const porCodigo = new Map(participants.map(p => [p.codigo, p]));
@@ -147,7 +155,7 @@ export function preparar(rows, { supplier, products, participants, competiciones
   }
   const ops = [];
   for (const r of usar) { const c = cambiosFicha(r, { supplier, productos, mapaComp }); if (c) ops.push(c); }
-  for (const r of rows.filter(r => r.accion === 'crear')) ops.push(fichaNueva(r, { supplier, porCodigo, mapaComp }));
+  for (const r of rows.filter(r => r.accion === 'crear')) ops.push(fichaNueva(r, { supplier, porCodigo, mapaComp, ciudadDe, lanzado }));
   if (ops.length > max) {
     avisos.push(`Tope de ${max} cambios por ejecución: se aplican ${max} de ${ops.length}. El resto entra en la siguiente ejecución.`);
     // Primero lo automático (precios y enlaces de fichas que ya están a la venta), después las fichas nuevas.

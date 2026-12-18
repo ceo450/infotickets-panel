@@ -10,6 +10,7 @@
 //
 // Deja el informe en sync/informe/: informe.json, informe.csv y resumen.md.
 
+import { LANZADO } from './lanzamiento.mjs';
 import { cargarPermitidos } from './lib/paises.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -213,7 +214,8 @@ function escribirResultado(res, prep) {
   if (escribir) {
     if (opt('datos')) throw new Error('--escribir no se puede usar con --datos (datos simulados)');
     const competiciones = await shopify.loadCompetitions();
-    const prep = preparar(rows, { supplier, products, participants, competiciones, max: +opt('max', 50) || 50 });
+    const ciudades = await shopify.loadCities();
+    const prep = preparar(rows, { supplier, products, participants, competiciones, ciudades, lanzado: LANZADO, max: +opt('max', 50) || 50 });
     console.log(`Escribiendo ${prep.ops.length} cambios en Shopify…`);
     const res = await aplicar(prep.ops, { gql: shopify.gql, log: console.log });
     escribirResultado(res, prep);
