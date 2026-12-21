@@ -45,4 +45,4 @@ export const AVISAR_FICHAS_SIN_IMAGEN = false;
 
 // Hasta el lanzamiento (Bloque 6), el enlace visible de las fichas migradas lleva a propósito el SKU antiguo,
 // así que comparar SKU solo genera ruido. Poner a true al lanzar la ficha nueva.
-export const COMPROBAR_SKU = false;
+export const COMPROBAR_SKU = true; // Activado en el lanzamiento, 21 dic 2026
