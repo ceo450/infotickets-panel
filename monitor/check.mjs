@@ -183,7 +183,11 @@ async function chkFicha(ctx, idioma, handle, dispositivo, esFija = false) {
   if (e) return { p: e, page };
   const p = await comunes(page, idioma);
   const texto = await page.locator('main').innerText().catch(() => '');
-  if (!/\b20\d{2}\b[^\n]*\s[-–]\s*\S/.test(texto)) p.push({ nivel: 'critico', msg: 'No se ve la fecha y el estadio' });
+  // Plantilla antigua: «… 2027 … - Estadio». Plantilla agregador (desde el lanzamiento, 21 dic 2026):
+  // cabecera .ea-meta con un span de fecha (con el año) y otro de estadio.
+  const meta = await page.locator('.ea-meta span').allInnerTexts().catch(() => []);
+  const okAgregador = meta.length >= 2 && /\b20\d{2}\b/.test(meta[0]) && meta[1].trim() !== '';
+  if (!okAgregador && !/\b20\d{2}\b[^\n]*\s[-–]\s*\S/.test(texto)) p.push({ nivel: 'critico', msg: 'No se ve la fecha y el estadio' });
   const enlaces = page.locator('a[href*="prf.hn"], a[href*="sjv.io"]');
   const n = await enlaces.count();
   if (n === 0) {
