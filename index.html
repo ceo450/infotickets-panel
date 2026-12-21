@@ -1587,8 +1587,8 @@ function peFijar(id) {
   const tb = document.querySelector('#' + id + ' table'); if (!tb) return;
   const ths = tb.querySelectorAll('thead th');
   const l2 = ths[0].getBoundingClientRect().width, l3 = l2 + ths[1].getBoundingClientRect().width;
-  tb.querySelectorAll('.fx2').forEach(c => c.style.left = l2 + 'px');
-  tb.querySelectorAll('.fx3').forEach(c => c.style.left = l3 + 'px');
+  tb.querySelectorAll('.fx2').forEach(c => c.style.left = (l2 - 1) + 'px');
+  tb.querySelectorAll('.fx3').forEach(c => c.style.left = (l3 - 2) + 'px');
 }
 function peYaEnLista(nombre) { const n = peNorm(nombre); return peComps.find(c => [c.name, ...c.alias].some(x => peNorm(x) === n)); }
 function peRenderComps() {
