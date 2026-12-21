@@ -145,6 +145,9 @@ async function tarjetas() {
   const sinColor = new Map();
   for (const x of filas) for (const nombre of x.d.sinColor) sinColor.set(nombre, (sinColor.get(nombre) || 0) + 1);
   const sinColorLista = [...sinColor.entries()].sort((a, b) => b[1] - a[1]);
+  // lista completa en el registro (código, nombre, fichas), para preparar los colores
+  const codigoDe = new Map(fichas.flatMap(f => f.participants.map(p => [(p.nombre_web || p.name || '').trim(), `${(p.codigo || '').toUpperCase()}|${p.name || ''}|${p.color_secundario || ''}`])));
+  log('\n===== SIN COLOR =====\n' + sinColorLista.map(([k, v]) => `${codigoDe.get(k) || ''}|${k}|${v}`).join('\n') + '\n===== FIN SIN COLOR =====');
   const sinEstadio = filas.filter(x => x.d.falta.includes('estadio'));
 
   guardar('informe.csv', csv(['Ficha', 'Handle', 'Estado', 'Acción', 'Falta', 'Equipos sin color', 'Texto alternativo', 'ID'],
