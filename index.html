@@ -221,7 +221,7 @@
     <div class="tip">Sale de la última sincronización de Ticombo (también en modo prueba). Aquí decides <b>sí o no</b>; los cambios se ven en la <b>siguiente</b> sincronización.<br>
     <b>Competiciones que no trabajas</b>: partidos en los que no está ningún equipo de la lista y cuya competición no está en la lista de competiciones.
     <b>✅ Sí</b> la añade a la lista (activa) con el nombre y tipo que pongas: sus partidos pasarán a crearse o a «Equipos que faltan».
-    <b>🚫 No</b> la añade como desactivada: deja de salir aquí y sus partidos siguen fuera. Se puede cambiar después en Shopify (Contenido → Metaobjetos → Competition).<br>
+    <b>🚫 No</b> la añade como desactivada: deja de salir aquí y sus partidos siguen fuera. <b>⏸ En espera</b>: no cambia nada, la marca en amarillo y la pasa al final para decidirla más adelante (p. ej. cuando tengas las fotos de los equipos); sigue saliendo. Se puede cambiar después en Shopify (Contenido → Metaobjetos → Competition).<br>
     <b>Equipos que faltan</b>: nombres que usa el proveedor y no están en la lista de participantes. <b>Es alias de</b>: elige el equipo que ya existe y pulsa ✔ (se guarda el nombre como alias).
     <b>➕ Crear</b>: da de alta el equipo con el código propuesto (3 letras + sexo + A + país + número, revisa que esté bien). Sin colección: sus partidos saldrán como candidatos o se crearán si el rival tiene colección.<br>
     El fútbol australiano (AFL) queda fuera siempre.</div>
@@ -1519,7 +1519,7 @@ function mgCSV() {
 
 // ── PENDIENTES (21 dic): competiciones que no trabajas y equipos que faltan ──
 // Datos: campo de la tienda sync.pendientes_ticombo, que deja cada sincronización de Ticombo.
-let peData = null, peParts = [], peComps = [], peHechos = {};
+let peData = null, peParts = [], peComps = [], peHechos = {}, peEspera = new Set(), peShopId = null;
 const PE_KEY = 'pendientes_ticombo';
 function peLog(l) { const el = document.getElementById('pe-log'); el.textContent += l + '\n'; el.scrollTop = el.scrollHeight; }
 function peSlug(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
@@ -1548,7 +1548,9 @@ async function peLoad(forzar) {
   const est = document.getElementById('pe-estado');
   try {
     est.textContent = '⏳ Leyendo los pendientes…';
-    const d = await mgGQL(`{ shop { metafield(namespace:"sync", key:"${PE_KEY}"){ value updatedAt } } }`);
+    const d = await mgGQL(`{ shop { id metafield(namespace:"sync", key:"${PE_KEY}"){ value updatedAt } espera: metafield(namespace:"sync", key:"competiciones_en_espera"){ value } } }`);
+    peShopId = d.shop.id;
+    try { peEspera = new Set(JSON.parse(d.shop.espera?.value || '[]')); } catch (e) { peEspera = new Set(); }
     if (!d.shop.metafield) { est.textContent = 'Aún no hay pendientes: lanza la sincronización de Ticombo (modo prueba) en GitHub Actions.'; return; }
     peData = JSON.parse(d.shop.metafield.value);
     try { peHechos = JSON.parse(localStorage.getItem(peHechosKey()) || '{}'); } catch (e) { peHechos = {}; }
@@ -1569,18 +1571,35 @@ async function peLoad(forzar) {
 }
 function peYaEnLista(nombre) { const n = peNorm(nombre); return peComps.find(c => [c.name, ...c.alias].some(x => peNorm(x) === n)); }
 function peRenderComps() {
-  const rows = (peData?.competiciones || []);
-  const pend = rows.filter(c => !peHechos['c|' + c.nombre] && !peYaEnLista(c.nombre));
-  document.getElementById('pe-nc').textContent = `(${pend.length} por decidir · ${pend.reduce((s, c) => s + c.partidos, 0)} partidos)`;
+  const hechoDe = c => peHechos['c|' + c.nombre] || (peYaEnLista(c.nombre) ? 'ya está en la lista' : '');
+  const orden = c => hechoDe(c) ? 2 : peEspera.has(c.nombre) ? 1 : 0;
+  const rows = (peData?.competiciones || []).map((c, i) => ({ ...c, i })).sort((a, b) => orden(a) - orden(b) || b.partidos - a.partidos);
+  const pend = rows.filter(c => orden(c) === 0), esp = rows.filter(c => orden(c) === 1);
+  document.getElementById('pe-nc').textContent = `(${pend.length} por decidir · ${pend.reduce((s, c) => s + c.partidos, 0)} partidos${esp.length ? ` · ${esp.length} en espera` : ''})`;
   document.getElementById('pe-comps').innerHTML = !rows.length ? '<div class="tip">Ninguna.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th>Competición (proveedor)</th><th>Partidos</th><th>País</th><th>Ejemplos</th><th>Nombre en la lista</th><th>Tipo</th><th></th></tr></thead><tbody>${
-    rows.map((c, i) => {
-      const hecho = peHechos['c|' + c.nombre] || (peYaEnLista(c.nombre) ? 'ya está en la lista' : '');
+    rows.map(c => {
+      const i = c.i, hecho = hechoDe(c), enEspera = !hecho && peEspera.has(c.nombre);
       const nombre = `${c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePais(c.pais)})` : ''}`;
-      return `<tr${hecho ? ' style="opacity:.5"' : ''}><td><b>${mgEsc(c.nombre)}</b></td><td>${c.partidos}</td><td>${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
+      return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td><b>${mgEsc(c.nombre)}</b>${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td>${c.partidos}</td><td>${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
         <td>${hecho ? '' : `<input id="pe-cn-${i}" value="${mgEsc(nombre)}" style="min-width:220px">`}</td>
         <td>${hecho ? '' : `<select id="pe-ct-${i}">${['Liga', 'Copa', 'Internacional'].map(x => `<option${x === c.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select>`}</td>
-        <td style="white-space:nowrap">${hecho ? `✔ ${mgEsc(hecho)}` : `<button class="btn-primary btn-sm" onclick="peCompeticion(${i}, true)">✅ Sí</button> <button class="btn-secondary btn-sm" onclick="peCompeticion(${i}, false)">🚫 No</button>`}</td></tr>`;
+        <td style="white-space:nowrap">${hecho ? `✔ ${mgEsc(hecho)}` : `<button class="btn-primary btn-sm" onclick="peCompeticion(${i}, true)">✅ Sí</button> <button class="btn-secondary btn-sm" onclick="peCompeticion(${i}, false)">🚫 No</button> <button class="btn-secondary btn-sm" onclick="peEsperar(${i})">${enEspera ? '↩︎ Quitar espera' : '⏸ En espera'}</button>`}</td></tr>`;
     }).join('')}</tbody></table></div>`;
+}
+// En espera (21 dic, idea de Miquel): no cambia nada en la lista de competiciones; solo la marca y la
+// pasa al final para decidir más adelante. Se guarda en la tienda (sync.competiciones_en_espera) para
+// que no se pierda entre sincronizaciones ni entre navegadores.
+async function peGuardarEspera() {
+  const d = await mgGQL(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ field message } } }`,
+    { m: [{ ownerId: peShopId, namespace: 'sync', key: 'competiciones_en_espera', type: 'json', value: JSON.stringify([...peEspera]) }] });
+  const err = d.metafieldsSet.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
+}
+async function peEsperar(i) {
+  const c = peData.competiciones[i], antes = peEspera.has(c.nombre);
+  antes ? peEspera.delete(c.nombre) : peEspera.add(c.nombre);
+  try { await peGuardarEspera(); peLog(`${antes ? '↩︎' : '⏸'} ${c.nombre} ${antes ? 'vuelve a por decidir' : 'queda en espera'}`); }
+  catch (e) { antes ? peEspera.add(c.nombre) : peEspera.delete(c.nombre); peLog('❌ ' + c.nombre + ': ' + e.message); }
+  peRenderComps();
 }
 async function peCompeticion(i, si) {
   const c = peData.competiciones[i];
@@ -1591,6 +1610,7 @@ async function peCompeticion(i, si) {
     const d = await mgGQL(`mutation($m: MetaobjectCreateInput!){ metaobjectCreate(metaobject:$m){ metaobject{ id } userErrors{ field message } } }`, { m: { type: 'competition', handle: peSlug(name), fields } });
     const err = d.metaobjectCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
     peComps.push({ id: d.metaobjectCreate.metaobject.id, name, alias: [c.nombre], activa: si });
+    if (peEspera.delete(c.nombre)) peGuardarEspera().catch(() => {});
     peMarcar('c', c.nombre, si ? `añadida (${name})` : 'desactivada');
     peLog(`${si ? '✅' : '🚫'} ${c.nombre} → ${name} (${si ? 'activa' : 'desactivada'})`);
     peRenderComps();
