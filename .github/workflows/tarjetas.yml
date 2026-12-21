@@ -47,7 +47,7 @@ jobs:
       run:
         working-directory: sync
     env:
-      DIARIO: cambios
+      DIARIO: todo
       SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
       SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
       SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
