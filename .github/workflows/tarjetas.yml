@@ -5,7 +5,12 @@ name: Tarjetas de entrada (imagen del producto)
 #   escribir  dibuja y sube las tarjetas: cuadrada 1080×1080 (imagen principal) y horizontal 1200×630 (segunda).
 #             Solo las fichas sin tarjeta o cuyos datos han cambiado (fecha, hora, equipos, colores, estadio, competición).
 #   deshacer  devuelve las fichas como estaban antes de una ejecución "escribir" (pon su número).
+#   cada día (03:17 hora de Madrid, automático): escribe solo en las fichas que lo necesitan.
+#             DIARIO=cambios: solo rehace las tarjetas que ya existen y han cambiado (mientras se hace el resto por tandas).
+#             DIARIO=todo: además crea la de las fichas nuevas (cambiarlo cuando todas las fichas tengan tarjeta).
 on:
+  schedule:
+    - cron: '17 2 * * *'
   workflow_dispatch:
     inputs:
       modo:
@@ -42,6 +47,7 @@ jobs:
       run:
         working-directory: sync
     env:
+      DIARIO: cambios
       SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
       SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
       SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
@@ -71,15 +77,19 @@ jobs:
         if: inputs.modo == 'deshacer'
         run: node tarjetas.mjs --deshacer deshacer/deshacer.json
 
+      - name: Tarjetas (diario)
+        if: github.event_name == 'schedule'
+        run: node tarjetas.mjs --escribir ${{ env.DIARIO == 'cambios' && '--solo-cambios' || '' }}
+
       - name: Tarjetas
-        if: inputs.modo != 'deshacer'
+        if: github.event_name != 'schedule' && inputs.modo != 'deshacer'
         run: node tarjetas.mjs ${{ inputs.modo == 'escribir' && '--escribir' || '' }} ${FICHAS:+--fichas "$FICHAS"} ${MAX_CAMBIOS:+--max "$MAX_CAMBIOS"}
         env:
           FICHAS: ${{ inputs.fichas }}
           MAX_CAMBIOS: ${{ inputs.max_cambios }}
 
       - name: Guardar el informe
-        if: always() && inputs.modo != 'deshacer'
+        if: always() && (github.event_name == 'schedule' || inputs.modo != 'deshacer')
         uses: actions/upload-artifact@v4
         with:
           name: tarjetas

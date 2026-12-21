@@ -4,6 +4,7 @@
 //   node tarjetas.mjs --escribir               dibuja y sube las tarjetas (cuadrada en posición 0, horizontal en 1)
 //   node tarjetas.mjs --fichas a,b,c           solo esas fichas (handles), p. ej. para el lote de prueba
 //   node tarjetas.mjs --max 300                tope de fichas por ejecución
+//   node tarjetas.mjs --solo-cambios           solo rehace las que ya tienen tarjeta y han cambiado (no crea nuevas)
 //   node tarjetas.mjs --deshacer informe/deshacer.json
 //
 // Qué fichas: activas y en borrador con equipos (event.participants). Una ficha se (re)genera cuando la
@@ -27,6 +28,7 @@ const deshacerArchivo = arg('--deshacer');
 const max = Number(arg('--max')) || Infinity;
 const soloFichas = (arg('--fichas') || '').split(/[\s,]+/).map(s => s.trim().replace(/^.*\/products\//, '').replace(/[?#].*$/, '')).filter(Boolean);
 const muestras = Number(arg('--muestras') || 12);
+const soloCambios = args.includes('--solo-cambios'); // solo rehacer las que ya tienen tarjeta (mientras no se hayan hecho todas)
 const log = (...a) => console.log(...a);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const resumen = md => {
@@ -137,7 +139,7 @@ async function tarjetas() {
     return { f, d, accion };
   });
   const n = a => filas.filter(x => x.accion === a).length;
-  const hacer = filas.filter(x => x.accion === 'crear' || x.accion === 'regenerar').slice(0, max);
+  const hacer = filas.filter(x => x.accion === 'regenerar' || (x.accion === 'crear' && !soloCambios)).slice(0, max);
 
   // equipos sin color (salen con la bolita gris), con cuántas fichas
   const sinColor = new Map();
