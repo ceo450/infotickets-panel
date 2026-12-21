@@ -241,7 +241,12 @@
     <h3 style="font-size:15px;margin:18px 0 8px">🏆 Competiciones que no trabajas <span id="pe-nc" style="color:#6e6e73;font-weight:400"></span></h3>
     <div id="pe-comps"></div>
     <h3 style="font-size:15px;margin:22px 0 8px">👥 Equipos que faltan <span id="pe-ne" style="color:#6e6e73;font-weight:400"></span></h3>
-    <div style="margin-bottom:8px"><input id="pe-filtro" placeholder="Filtrar por equipo o competición…" oninput="peRenderEquipos()" style="min-width:300px"></div>
+    <div style="margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <select id="pe-fcomp" onchange="peRenderEquipos()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
+      <input id="pe-filtro" placeholder="Filtrar por nombre…" oninput="peRenderEquipos()" style="min-width:220px">
+      <button class="btn-primary" id="pe-masivo" onclick="peCrearMasivo()" disabled>➕ Crear seleccionados (0)</button>
+    </div>
+    <div class="tip" style="margin-bottom:8px">Para crear muchos a la vez: elige la competición, marca la casilla de la cabecera (selecciona los que se ven, salvo los marcados en amarillo como <b>posible duplicado</b>), revisa nombres y códigos y pulsa <b>Crear seleccionados</b>. Los amarillos ya traen propuesto el equipo parecido en «Es alias de…»: si es él, pulsa ✔.</div>
     <div id="pe-equipos"></div>
     <div id="pe-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:200px;overflow:auto;white-space:pre-wrap"></div>
   </div>
@@ -1579,6 +1584,7 @@ async function peLoad(forzar) {
     document.getElementById('pe-parts').innerHTML = peParts.filter(p => !/XX\d$/.test(p.codigo)).map(p => `<option value="${mgEsc(p.name)} — ${p.codigo}">`).join('');
     const f = new Date(peData.fecha || d.shop.metafield.updatedAt);
     est.innerHTML = `Sincronización de ${mgEsc(peData.proveedor)} del ${f.toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} (ejecución ${mgEsc(peData.ejecucion)}) · ${peParts.length} participantes · ${peComps.length} competiciones en la lista`;
+    peSel = new Set(); const fc = document.getElementById('pe-fcomp'); if (fc) fc.innerHTML = '<option value="">Todas las competiciones</option>';
     peRenderComps(); peRenderEquipos();
   } catch (e) { est.textContent = '❌ ' + e.message; }
 }
@@ -1638,22 +1644,74 @@ async function peCompeticion(i, si) {
     peRenderComps();
   } catch (e) { peLog('❌ ' + c.nombre + ': ' + e.message); }
 }
+// Posible duplicado: un participante cuyo nombre «sin prefijos» coincide o contiene al del proveedor
+// (p. ej. «SV Werder Bremen» y «Werder Bremen»). Esos no se marcan al seleccionar todos.
+function peNucleo(n) { return peNorm(n).split(' ').filter(w => w && !PE_PREFIJOS.has(w) && !/^\d+$/.test(w) && !/^(calcio|football|futbol|club|sad|ev)$/.test(w)).join(' '); }
+function peParecido(q) {
+  const c = peNucleo(q.nombre); if (c.length < 4) return null;
+  const fem = q.sexo === 'F';
+  return peParts.find(p => !/XX\d$/.test(p.codigo) && (p.codigo[3] === 'F') === fem && [p.name, ...p.alias].some(x => { const k = peNucleo(x); return k.length >= 4 && (k === c || k.includes(c) || c.includes(k)); })) || null;
+}
+let peSel = new Set();
+function peFiltrados() {
+  const all = peData?.equipos || [], f = peNorm(document.getElementById('pe-filtro')?.value || ''), comp = document.getElementById('pe-fcomp')?.value || '';
+  return all.map((q, i) => ({ q, i })).filter(({ q }) => (!f || peNorm(`${q.nombre} ${q.competiciones.join(' ')}`).includes(f)) && (!comp || q.competiciones.includes(comp)));
+}
+function peConocido(q) { return peParts.find(p => [p.name, ...p.alias].some(x => peNorm(x) === peNorm(q.nombre))); }
+function peHechoEq(q) { return peHechos['e|' + q.nombre] || (peConocido(q) ? `ya está (${peConocido(q).codigo})` : ''); }
 function peRenderEquipos() {
-  const all = peData?.equipos || [], f = peNorm(document.getElementById('pe-filtro')?.value || '');
-  const conocido = q => peParts.find(p => [p.name, ...p.alias].some(x => peNorm(x) === peNorm(q.nombre)));
-  const rows = all.map((q, i) => ({ q, i })).filter(({ q }) => !f || peNorm(`${q.nombre} ${q.competiciones.join(' ')}`).includes(f));
-  document.getElementById('pe-ne').textContent = `(${all.filter(q => !peHechos['e|' + q.nombre] && !conocido(q)).length} por decidir)`;
-  document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Nombre (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">Competición</th><th>Ejemplos</th><th>Es alias de…</th><th>…o crear: nombre · código · sexo · país</th></tr></thead><tbody>${
-    rows.slice(0, 300).map(({ q, i }) => {
-      const hecho = peHechos['e|' + q.nombre] || (conocido(q) ? `ya está (${conocido(q).codigo})` : '');
+  const all = peData?.equipos || [];
+  // desplegable de competiciones (se rellena una vez)
+  const sel = document.getElementById('pe-fcomp');
+  if (sel && sel.options.length <= 1 && all.length) {
+    const m = new Map(); all.forEach(q => q.competiciones.forEach(c => c && m.set(c, (m.get(c) || 0) + 1)));
+    sel.innerHTML = '<option value="">Todas las competiciones</option>' + [...m].sort((a, b) => b[1] - a[1]).map(([c, n]) => `<option value="${mgEsc(c)}">${mgEsc(c)} (${n})</option>`).join('');
+  }
+  const rows = peFiltrados();
+  document.getElementById('pe-ne').textContent = `(${all.filter(q => !peHechoEq(q)).length} por decidir)`;
+  const vis = rows.slice(0, 300), pendVis = vis.filter(({ q }) => !peHechoEq(q));
+  const todos = pendVis.length && pendVis.every(({ i }) => peSel.has(i));
+  document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1"><input type="checkbox" ${todos ? 'checked' : ''} onchange="peSelTodos(this.checked)" title="Seleccionar todos los que se ven (salvo posibles duplicados)"> Nombre (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">Competición</th><th>Ejemplos</th><th>Es alias de…</th><th>…o crear: nombre · código · sexo · país</th></tr></thead><tbody>${
+    vis.map(({ q, i }) => {
+      const hecho = peHechoEq(q);
       if (hecho) return `<tr style="opacity:.5"><td class="fx fx1"><b>${mgEsc(q.nombre)}</b></td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td></td><td colspan="2">✔ ${mgEsc(hecho)}</td></tr>`;
-      return `<tr><td class="fx fx1"><b>${mgEsc(q.nombre)}</b></td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
-        <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" placeholder="Escribe el equipo…" style="width:190px"> <button class="btn-secondary btn-sm" onclick="peAlias(${i})">✔</button></td>
+      const par = peParecido(q);
+      return `<tr${par ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><input type="checkbox" class="pe-chk" data-i="${i}" ${peSel.has(i) ? 'checked' : ''} onchange="peSelUno(${i}, this.checked)"> <b>${mgEsc(q.nombre)}</b>${par ? `<br><span style="font-size:11px;color:#b45309">⚠️ ¿Es ${mgEsc(par.name)} (${par.codigo})?</span>` : ''}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
+        <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" placeholder="Escribe el equipo…" value="${par ? mgEsc(`${par.name} — ${par.codigo}`) : ''}" style="width:190px"> <button class="btn-secondary btn-sm" onclick="peAlias(${i})">✔</button></td>
         <td style="white-space:nowrap"><input id="pe-en-${i}" value="${mgEsc(peLimpio(q.nombre))}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(q.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
           <select id="pe-es-${i}"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>
           <input id="pe-ep-${i}" value="${mgEsc(q.pais)}" style="width:38px" maxlength="2"> <button class="btn-primary btn-sm" onclick="peCrear(${i})">➕ Crear</button></td></tr>`;
     }).join('')}</tbody></table></div>${rows.length > 300 ? `<div class="tip">Se muestran 300 de ${rows.length}: usa el filtro.</div>` : ''}`;
-  peFijar('pe-equipos');
+  peFijar('pe-equipos'); peBotonMasivo();
+}
+function peBotonMasivo() {
+  const n = [...peSel].filter(i => peData?.equipos[i] && !peHechoEq(peData.equipos[i])).length;
+  const b = document.getElementById('pe-masivo'); if (b) { b.disabled = !n; b.textContent = `➕ Crear seleccionados (${n})`; }
+}
+// Sin volver a pintar la tabla, para no perder lo que hayas cambiado en nombres o códigos.
+function peSelUno(i, on) { on ? peSel.add(i) : peSel.delete(i); peBotonMasivo(); }
+// Seleccionar todos: los que se ven con el filtro, sin hechos ni posibles duplicados.
+function peSelTodos(on) {
+  const vis = peFiltrados().slice(0, 300).filter(({ q }) => !peHechoEq(q));
+  vis.forEach(({ q, i }) => { if (on && !peParecido(q)) peSel.add(i); else if (!on) peSel.delete(i); });
+  document.querySelectorAll('#pe-equipos .pe-chk').forEach(c => { c.checked = peSel.has(+c.dataset.i); });
+  peBotonMasivo();
+}
+// Crear seleccionados: con el nombre, código, sexo y país de cada fila (revisa antes los que quieras cambiar).
+async function peCrearMasivo() {
+  const ids = [...peSel].filter(i => !peHechoEq(peData.equipos[i]));
+  if (!ids.length) return;
+  if (!confirm(`Se van a crear ${ids.length} equipos en Shopify con el nombre y el código de cada fila. ¿Seguir?`)) return;
+  const datos = ids.map(i => ({ i, name: document.getElementById('pe-en-' + i)?.value, codigo: document.getElementById('pe-ec-' + i)?.value, sexo: document.getElementById('pe-es-' + i)?.value, pais: document.getElementById('pe-ep-' + i)?.value }));
+  const b = document.getElementById('pe-masivo'); b.disabled = true;
+  let ok = 0, ko = 0;
+  for (const d of datos) {
+    b.textContent = `⏳ Creando ${ok + ko + 1} de ${datos.length}…`;
+    (await peCrear(d.i, d)) ? ok++ : ko++;
+    peSel.delete(d.i);
+  }
+  peLog(`Crear seleccionados: ${ok} creados${ko ? `, ${ko} con error (ver arriba)` : ''}`);
+  peRenderEquipos();
 }
 async function peAlias(i) {
   const q = peData.equipos[i], v = (document.getElementById('pe-ea-' + i).value || '').trim();
@@ -1668,22 +1726,31 @@ async function peAlias(i) {
     peLog(`✔ «${q.nombre}» guardado como alias de ${p.name} (${p.codigo})`); peRenderEquipos();
   } catch (e) { peLog('❌ ' + q.nombre + ': ' + e.message); }
 }
-async function peCrear(i) {
-  const q = peData.equipos[i];
-  const name = document.getElementById('pe-en-' + i).value.trim(), codigo = document.getElementById('pe-ec-' + i).value.trim().toUpperCase();
-  const sexo = document.getElementById('pe-es-' + i).value, pais = document.getElementById('pe-ep-' + i).value.trim().toUpperCase();
-  if (!/^[A-Z]{3}[MF][ABC][A-Z]{2}\d$/.test(codigo)) { peLog(`⚠️ ${q.nombre}: el código debe tener 8 caracteres (3 letras + M/F + A/B/C + país + número), p. ej. WERMADE1`); return; }
-  if (codigo[3] !== sexo) { peLog(`⚠️ ${q.nombre}: la 4.ª letra del código (${codigo[3]}) no casa con el sexo (${sexo})`); return; }
-  if (peParts.some(p => p.codigo === codigo)) { peLog(`⚠️ ${q.nombre}: el código ${codigo} ya existe`); return; }
+async function peCrear(i, dato) {
+  const q = peData.equipos[i], masivo = !!dato;
+  const v = k => (dato ? dato[k] : document.getElementById({ name: 'pe-en-', codigo: 'pe-ec-', sexo: 'pe-es-', pais: 'pe-ep-' }[k] + i).value) || '';
+  const name = v('name').trim(), sexo = v('sexo'), pais = v('pais').trim().toUpperCase();
+  let codigo = v('codigo').trim().toUpperCase();
+  if (!name) { peLog(`⚠️ ${q.nombre}: falta el nombre`); return false; }
+  if (!/^[A-Z]{3}[MF][ABC][A-Z]{2}\d$/.test(codigo)) { peLog(`⚠️ ${q.nombre}: el código debe tener 8 caracteres (3 letras + M/F + A/B/C + país + número), p. ej. WERMADE1`); return false; }
+  if (codigo[3] !== sexo) { peLog(`⚠️ ${q.nombre}: la 4.ª letra del código (${codigo[3]}) no casa con el sexo (${sexo})`); return false; }
+  if (peParts.some(p => p.codigo === codigo)) {
+    // En masivo, si dos equipos salen con el mismo código, al segundo se le da el siguiente número libre.
+    const libre = masivo && [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => codigo.slice(0, 7) + n).find(c => !peParts.some(p => p.codigo === c));
+    if (!libre) { peLog(`⚠️ ${q.nombre}: el código ${codigo} ya existe`); return false; }
+    peLog(`ℹ️ ${q.nombre}: ${codigo} ya existía, se usa ${libre}`); codigo = libre;
+  }
   try {
-    const fields = [{ key: 'name', value: name }, { key: 'nombre_web', value: name }, { key: 'tipo', value: 'Equipo' }, { key: 'codigo', value: codigo }, { key: 'sexo', value: sexo }, { key: 'pais', value: pais || codigo.slice(5, 7) }, { key: 'alias', value: JSON.stringify([...new Set([q.nombre])]) }];
+    const fields = [{ key: 'name', value: name }, { key: 'nombre_web', value: name }, { key: 'tipo', value: 'Equipo' }, { key: 'codigo', value: codigo }, { key: 'sexo', value: sexo }, { key: 'pais', value: pais || codigo.slice(5, 7) }, { key: 'alias', value: JSON.stringify([q.nombre]) }];
     if (codigo[4] !== 'A') fields.push({ key: 'filial', value: codigo[4] });
     const d = await mgGQL(`mutation($m: MetaobjectCreateInput!){ metaobjectCreate(metaobject:$m){ metaobject{ id } userErrors{ field message } } }`, { m: { type: 'participant', handle: codigo.toLowerCase(), fields } });
     const err = d.metaobjectCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
     peParts.push({ id: d.metaobjectCreate.metaobject.id, name, codigo, alias: [q.nombre], pais });
     peMarcar('e', q.nombre, `creado ${name} (${codigo})`);
-    peLog(`➕ ${name} creado con el código ${codigo} (alias «${q.nombre}»)`); peRenderEquipos();
-  } catch (e) { peLog('❌ ' + q.nombre + ': ' + e.message); }
+    peLog(`➕ ${name} creado con el código ${codigo} (alias «${q.nombre}»)`);
+    if (!masivo) peRenderEquipos();
+    return true;
+  } catch (e) { peLog('❌ ' + q.nombre + ': ' + e.message); return false; }
 }
 // ── PAÍSES (Bloque 6, 14 dic): desplegable custom.country en Shopify ─────────
 const PA_MAX = 128;
