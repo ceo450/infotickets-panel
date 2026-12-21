@@ -1,0 +1,88 @@
+name: Tarjetas de entrada (imagen del producto)
+
+# Bloque 4. A mano desde Actions → Run workflow.
+#   prueba    informe (qué fichas necesitan tarjeta, equipos sin color, fichas sin estadio) y muestras dibujadas. No cambia nada.
+#   escribir  dibuja y sube las tarjetas: cuadrada 1080×1080 (imagen principal) y horizontal 1200×630 (segunda).
+#             Solo las fichas sin tarjeta o cuyos datos han cambiado (fecha, hora, equipos, colores, estadio, competición).
+#   deshacer  devuelve las fichas como estaban antes de una ejecución "escribir" (pon su número).
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'Modo'
+        type: choice
+        default: prueba
+        options: [prueba, escribir, deshacer]
+      fichas:
+        description: 'Solo estas fichas (handles o direcciones, separadas por comas). Vacío = todas'
+        type: string
+        default: ''
+      max_cambios:
+        description: 'Tope de fichas por ejecución (vacío = todas)'
+        type: string
+        default: ''
+      ejecucion:
+        description: 'Solo para deshacer: número de la ejecución (sale en su dirección: .../actions/runs/NÚMERO)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: sync-proveedores
+  cancel-in-progress: false
+
+jobs:
+  tarjetas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: sync
+    env:
+      SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+      SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+      SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Pruebas
+        run: npm test || (echo "## ❌ Fallan las pruebas (ver el paso 'Pruebas')" >> $GITHUB_STEP_SUMMARY; exit 1)
+
+      - name: Traer el archivo para deshacer
+        if: inputs.modo == 'deshacer'
+        uses: actions/download-artifact@v4
+        with:
+          name: tarjetas
+          path: sync/deshacer
+          run-id: ${{ inputs.ejecucion }}
+          github-token: ${{ github.token }}
+
+      - name: Deshacer
+        if: inputs.modo == 'deshacer'
+        run: node tarjetas.mjs --deshacer deshacer/deshacer.json
+
+      - name: Tarjetas
+        if: inputs.modo != 'deshacer'
+        run: node tarjetas.mjs ${{ inputs.modo == 'escribir' && '--escribir' || '' }} ${FICHAS:+--fichas "$FICHAS"} ${MAX_CAMBIOS:+--max "$MAX_CAMBIOS"}
+        env:
+          FICHAS: ${{ inputs.fichas }}
+          MAX_CAMBIOS: ${{ inputs.max_cambios }}
+
+      - name: Guardar el informe
+        if: always() && inputs.modo != 'deshacer'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tarjetas
+          path: sync/informe
+          if-no-files-found: ignore
+          retention-days: 90
