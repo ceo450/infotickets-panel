@@ -19,13 +19,19 @@ import * as shopify from './lib/shopify.mjs';
 import { plan, resumen, ORDEN, VENTANA_DIAS } from './lib/match.mjs';
 import * as fta from './suppliers/fta.mjs';
 import * as impact from './suppliers/impact.mjs';
+import * as ticombo from './suppliers/ticombo.mjs';
 import { preparar, aplicar, revertir } from './lib/escritura.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (n, d = '') => { const i = args.indexOf('--' + n); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
 
-const PROVEEDORES = { fta: { handle: 'fta-tickets', lector: fta, env: 'FTA_CATALOG_URL', impact: /football\s*tickets|\bfta\b/i } };
+const PROVEEDORES = {
+  fta: { handle: 'fta-tickets', lector: fta, env: 'FTA_CATALOG_URL', impact: /football\s*tickets|\bfta\b/i },
+  // Ticombo (21 dic): catálogo completo de fútbol por su API, SIN precio. Con la lista de competiciones:
+  // los partidos de competiciones que no trabajas (sin ningún equipo en la lista) van a «fuera».
+  ticombo: { handle: 'ticombo', lector: ticombo, competiciones: true },
+};
 const proveedor = opt('proveedor', 'fta');
 const P = PROVEEDORES[proveedor];
 if (!P) { console.error(`Proveedor desconocido: ${proveedor}. Disponibles: ${Object.keys(PROVEEDORES).join(', ')}`); process.exit(1); }
@@ -44,6 +50,14 @@ const sinVacios = o => o && Object.fromEntries(Object.entries(o).filter(([, v]) 
 
 // Devuelve los artículos del catálogo ya aplanados ({ clave: valor }).
 async function leerCatalogo() {
+  if (P.lector.leerCatalogo) {
+    const json = opt('json'); // pruebas: respuesta guardada de la API
+    if (json && typeof json === 'string') { const d = JSON.parse(fs.readFileSync(json, 'utf8')); const items = Array.isArray(d) ? d : d.data || []; return { items, total: items.length, origen: path.basename(json) }; }
+    if (!P.lector.hasCredentials()) throw new Error('Falta el secreto TICOMBO_API_KEY');
+    const { items, total, paginas } = await P.lector.leerCatalogo({ log: (n, t) => process.stdout.write(`\r  Catálogo de ${proveedor}: ${n}${t ? ' / ' + t : ''}   `) });
+    console.log();
+    return { items, total, origen: `API de ${proveedor} (${paginas} páginas${total != null ? `, el total que anuncia la API es ${total}` : ''})` };
+  }
   const xml = opt('xml');
   if (xml && typeof xml === 'string') return { items: P.lector.parseXml(fs.readFileSync(xml, 'utf8')), origen: path.basename(xml) };
   if (P.impact && impact.hasCredentials()) {
@@ -77,7 +91,8 @@ async function datosTienda() {
   const dir = opt('datos');
   if (dir && typeof dir === 'string') {
     const j = f => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-    return { participants: j('participants.json'), products: j('products.json'), suppliers: j('suppliers.json'), rechazadas: new Set() };
+    const comp = fs.existsSync(path.join(dir, 'competitions.json')) ? j('competitions.json') : null;
+    return { participants: j('participants.json'), products: j('products.json'), suppliers: j('suppliers.json'), rechazadas: new Set(), competiciones: P.competiciones ? comp : null };
   }
   const log = what => n => process.stdout.write(`\r  ${what}: ${n}   `);
   const suppliers = await shopify.loadSuppliers();
@@ -85,7 +100,8 @@ async function datosTienda() {
   const participants = await shopify.loadParticipants(log('participantes')); console.log();
   const products = await shopify.loadProducts(log('fichas')); console.log();
   const rechazadas = await shopify.loadRechazadas();
-  return { participants, products, suppliers, rechazadas };
+  const competiciones = P.competiciones ? await shopify.loadCompetitions() : null;
+  return { participants, products, suppliers, rechazadas, competiciones };
 }
 
 const csvCell = v => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -118,14 +134,30 @@ function escribirInforme(meta, rows) {
     for (const r of rs.slice(0, 60)) {
       const e = r.evento || {};
       const f = r.ficha ? `${r.ficha.title}${r.ficha.status === 'DRAFT' ? ' (borrador)' : ''}` : r.propuesta ? `${r.propuesta.title} · ${r.propuesta.sku}` : (r.fichas || []).map(x => x.title).join(', ');
-      const det = [r.motivo, r.fechaPorConfirmar && 'fecha por confirmar en FTA', ...(r.cambios || []).filter(x => !/_url$/.test(x.campo) && !(x.campo === 'fecha' && /^cambio de fecha/.test(r.motivo))).map(x => `${x.campo}: ${x.antes || '—'} → ${x.despues}`)].filter(Boolean).join(' · ');
+      const det = [r.motivo, r.fechaPorConfirmar && `fecha por confirmar en ${meta.proveedor}`, ...(r.cambios || []).filter(x => !/_url$/.test(x.campo) && !(x.campo === 'fecha' && /^cambio de fecha/.test(r.motivo))).map(x => `${x.campo}: ${x.antes || '—'} → ${x.despues}`)].filter(Boolean).join(' · ');
       md += `| ${(e.name || '—').replace(/\|/g, '/')} | ${e.date || ''} | ${String(f).replace(/\|/g, '/')} | ${det.replace(/\|/g, '/')} |\n`;
     }
     if (rs.length > 60) md += `\n…y ${rs.length - 60} más (ver informe.csv)\n`;
   }
+  md += extras(meta, rows);
   fs.writeFileSync(path.join(out, 'resumen.md'), md);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   return { md, c };
+}
+
+// Tablas de apoyo para catálogos grandes (Ticombo): qué competiciones quedan fuera y qué equipos faltan.
+function extras(meta, rows) {
+  let md = '';
+  const cuenta = (xs) => [...xs.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
+  const fueraComp = cuenta(rows.filter(r => r.competicionFuera).map(r => r.competicionFuera));
+  if (fueraComp.length) {
+    md += `\n### Competiciones que no trabajas (${fueraComp.length} competiciones, ${fueraComp.reduce((s, x) => s + x[1], 0)} partidos)\n\nNingún equipo del partido está en la lista y la competición no está en la lista de competiciones (o no está activa). Para trabajar una, se añade o se activa en la lista.\n\n| Competición | Partidos |\n|---|---|\n${fueraComp.slice(0, 40).map(([c, n]) => `| ${c.replace(/\|/g, '/')} | ${n} |`).join('\n')}\n`;
+    if (fueraComp.length > 40) md += `\n…y ${fueraComp.length - 40} más (ver informe.csv)\n`;
+  }
+  const faltan = cuenta(rows.filter(r => r.accion === 'revisar').flatMap(r => r.faltan || []));
+  if (faltan.length) md += `\n### Equipos que faltan en la lista (los más repetidos en «revisar»)\n\n| Nombre en el proveedor | Partidos |\n|---|---|\n${faltan.slice(0, 40).map(([c, n]) => `| ${c.replace(/\|/g, '/')} | ${n} |`).join('\n')}\n`;
+  if (meta.diagnostico) md += `\n<details><summary>Datos que trae la API (para comprobar el lector)</summary>\n\n\`\`\`json\n${JSON.stringify(meta.diagnostico, null, 2).slice(0, 15000)}\n\`\`\`\n</details>\n`;
+  return md;
 }
 
 async function deshacer(archivo) {
@@ -159,7 +191,7 @@ function escribirResultado(res, prep) {
   const des = opt('deshacer');
   if (des) return deshacer(typeof des === 'string' ? des : path.join(DIR, 'deshacer', 'deshacer.json'));
   const cat = await leerCatalogo();
-  const fx = await usdToEur();
+  const fx = proveedor === 'ticombo' ? { rate: null, fuente: 'no aplica (Ticombo, sin precio)' } : await usdToEur();
   const items = cat.items;
   let events = P.lector.dedupeById(P.lector.toEvents(items, { usdToEur: fx.rate }));
   // Fecha: si el catálogo no la trae (API de Impact), se lee de la página del evento.
@@ -187,7 +219,7 @@ function escribirResultado(res, prep) {
     return;
   }
 
-  const { participants, products, suppliers, rechazadas } = await datosTienda();
+  const { participants, products, suppliers, rechazadas, competiciones } = await datosTienda();
   const supplier = suppliers.find(s => s.handle === P.handle);
   if (!supplier) throw new Error(`No encuentro el Supplier "${P.handle}" en Shopify`);
 
@@ -201,13 +233,23 @@ function escribirResultado(res, prep) {
   if (futbol.some(e => e.fechaDePagina)) avisos.push(`Fechas leídas de la web de FTA en ${futbol.filter(e => e.fechaDePagina).length} partidos (la API de Impact no las da)`);
   if (sinId) avisos.push(`${sinId} eventos sin ID: revisar con --diagnostico qué campo es el ID`);
   if (futbol.some(e => e.currency === 'USD') && !fx.rate) avisos.push('No hay cambio USD→EUR: los precios no se han convertido');
-  const catalogoCompleto = futbol.length > 0 && !sinId;
+  let catalogoCompleto = futbol.length > 0 && !sinId;
+  if (cat.total != null && items.length < cat.total * 0.95) { catalogoCompleto = false; avisos.push(`Solo se han leído ${items.length} de los ${cat.total} eventos que anuncia la API`); }
+  if (proveedor === 'ticombo') {
+    avisos.push('Ticombo entra sin precio (su API no lo da): el precio «desde» no se toca');
+    const sinEq = futbol.filter(e => !e.home || !e.away).length, sinEnl = futbol.filter(e => e.sinSlug).length;
+    if (sinEq) avisos.push(`${sinEq} partidos sin local o visitante claros (van a revisar)`);
+    if (sinEnl) avisos.push(`${sinEnl} partidos sin la dirección de la página en Ticombo (safeUrlName): quedarían sin enlace`);
+    if (!competiciones?.length) avisos.push('No se ha leído la lista de competiciones');
+  }
   if (!catalogoCompleto) avisos.push('El catálogo no parece completo: no se proponen bajas de proveedor (acción "quitar")');
 
   const hoy = opt('hoy', new Date().toISOString().slice(0, 10));
   const escribir = !!opt('escribir');
-  const rows = plan(events, { supplier, products, participants, today: hoy, catalogoCompleto, rechazadas });
-  const meta = { escribir, proveedor: supplier.name, origen: cat.origen, eventos: events.length, futbol: futbol.length, fichas: products.length, participantes: participants.length, cambio: fx.rate ? `${fx.rate} (${fx.fuente})` : fx.fuente, hoy, ventana: VENTANA_DIAS, avisos, generado: new Date().toISOString() };
+  // 21 dic: Ticombo solo en prueba hasta revisar el primer informe con Miquel (parte 2 del Bloque 5 final).
+  if (escribir && proveedor === 'ticombo' && process.env.TICOMBO_ESCRIBIR !== 'si') throw new Error('Ticombo de momento solo funciona en modo prueba (falta revisar el primer informe)');
+  const rows = plan(events, { supplier, products, participants, today: hoy, catalogoCompleto, rechazadas, competiciones });
+  const meta = { diagnostico: P.lector.muestra ? P.lector.diagnostico(items, events) : null, escribir, proveedor: supplier.name, origen: cat.origen, eventos: events.length, futbol: futbol.length, fichas: products.length, participantes: participants.length, cambio: fx.rate ? `${fx.rate} (${fx.fuente})` : fx.fuente, hoy, ventana: VENTANA_DIAS, avisos, generado: new Date().toISOString() };
   const { md } = escribirInforme(meta, rows);
   console.log(md);
 

@@ -12,7 +12,7 @@ on:
         description: 'Proveedor'
         type: choice
         default: fta
-        options: [fta, ticombo-sondeo]
+        options: [fta, ticombo, ticombo-sondeo]
       modo:
         description: 'Modo'
         type: choice
@@ -42,7 +42,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: sync
@@ -89,6 +89,7 @@ jobs:
           IMPACT_ACCOUNT_SID: ${{ secrets.IMPACT_ACCOUNT_SID }}
           IMPACT_AUTH_TOKEN: ${{ secrets.IMPACT_AUTH_TOKEN }}
           IMPACT_CATALOGS: ${{ vars.IMPACT_CATALOGS }}
+          TICOMBO_API_KEY: ${{ secrets.TICOMBO_API_KEY }}
           MAX_CAMBIOS: ${{ inputs.max_cambios }}
 
       - name: Guardar el informe

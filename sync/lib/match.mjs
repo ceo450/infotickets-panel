@@ -76,7 +76,17 @@ export function prepareProducts(products, participants) {
   return { idx, byGid };
 }
 
-export function plan(events, { supplier, products, participants, today, ventana = VENTANA_DIAS, catalogoCompleto = true, rechazadas = new Set() }) {
+// Competición del evento en la lista de Shopify (por nombre o alias). null si no está.
+export function buscarCompeticion(competiciones, nombre) {
+  const n = norm(nombre);
+  if (!n || !competiciones) return null;
+  return competiciones.find(c => [c.name, ...(c.alias || [])].some(x => norm(x) === n)) || null;
+}
+
+// competiciones (opcional, 21 dic, regla del 11 dic para catálogos grandes como Ticombo): si NO falta
+// ningún equipo no cambia nada; si faltan LOS DOS y la competición no está en la lista o no está activa,
+// el partido va a «fuera» (competición que no trabajas) en vez de a revisar.
+export function plan(events, { supplier, products, participants, today, ventana = VENTANA_DIAS, catalogoCompleto = true, rechazadas = new Set(), competiciones = null }) {
   const P = supplier.prefijo;
   const kId = `${P}_event_id`, kUrl = `${P}_url`, kPrice = `${P}_price_from`;
   const { idx } = prepareProducts(products, participants);
@@ -136,8 +146,14 @@ export function plan(events, { supplier, products, participants, today, ventana 
     if (!ev.home || !ev.away) { add('revisar', ev, { motivo: 'el proveedor no da local y visitante' }); continue; }
     const ctx = `${ev.name} ${ev.comp || ''}`;
     const L = findParticipant(idx, ev.home, ctx), V = findParticipant(idx, ev.away, ctx);
+    if (L.err && V.err && competiciones) {
+      const c = buscarCompeticion(competiciones, ev.comp);
+      if (!c || !c.activa) { add('fuera', ev, { motivo: `competición que no trabajas: ${ev.comp || 'sin competición'}`, competicionFuera: ev.comp || 'sin competición' }); continue; }
+      add('revisar', ev, { motivo: `faltan los dos equipos en una competición activa (${c.name}): "${ev.home}" y "${ev.away}"`, faltan: [ev.home, ev.away] });
+      continue;
+    }
     if (L.err || V.err) {
-      add('revisar', ev, { motivo: [L.err && 'local: ' + L.err, V.err && 'visitante: ' + V.err].filter(Boolean).join(' · ') + ' (asignar a un equipo existente como alias, o crearlo)' });
+      add('revisar', ev, { motivo: [L.err && 'local: ' + L.err, V.err && 'visitante: ' + V.err].filter(Boolean).join(' · ') + ' (asignar a un equipo existente como alias, o crearlo)', faltan: [L.err && ev.home, V.err && ev.away].filter(Boolean) });
       continue;
     }
     if (L.p.id === V.p.id) { add('revisar', ev, { motivo: 'local y visitante son el mismo participante' }); continue; }

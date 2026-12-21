@@ -1,0 +1,248 @@
+{
+ "data": [
+  {
+   "eventId": "abc",
+   "name": "Palmeiras vs Corinthians",
+   "category": "sports",
+   "subcategory": "football",
+   "safeUrlName": "palmeiras-vs-corinthians-123",
+   "performers": [
+    {
+     "name": "Palmeiras"
+    },
+    {
+     "name": "Corinthians"
+    }
+   ],
+   "competition": {
+    "name": "Brasileirão Série A (Brazil)"
+   },
+   "date": {
+    "localStart": "2026-12-20T16:00:00",
+    "timezone": "America/Sao_Paulo"
+   },
+   "tbdDate": false,
+   "tbdTime": false,
+   "venue": {
+    "name": "Allianz Parque",
+    "location": {
+     "city": "Sao Paulo",
+     "country": "BR"
+    }
+   }
+  },
+  {
+   "eventId": "t-fla",
+   "name": "Flamengo vs Chapecoense",
+   "category": "sports",
+   "subcategory": "football",
+   "safeUrlName": "flamengo-vs-chapecoense-123",
+   "performers": [
+    {
+     "name": "Flamengo"
+    },
+    {
+     "name": "Chapecoense"
+    }
+   ],
+   "competition": {
+    "name": "Brasileirão Série A (Brazil)"
+   },
+   "date": {
+    "localStart": "2026-12-02T21:30:00",
+    "timezone": "America/Sao_Paulo"
+   },
+   "tbdDate": false,
+   "tbdTime": false,
+   "venue": {
+    "name": "Allianz Parque",
+    "location": {
+     "city": "Sao Paulo",
+     "country": "BR"
+    }
+   }
+  },
+  {
+   "eventId": "t-swe",
+   "name": "Malmo FF vs AIK",
+   "category": "sports",
+   "subcategory": "football",
+   "safeUrlName": "malmo-ff-vs-aik-123",
+   "performers": [
+    {
+     "name": "Malmo FF"
+    },
+    {
+     "name": "AIK"
+    }
+   ],
+   "competition": {
+    "name": "Allsvenskan"
+   },
+   "date": {
+    "localStart": "2027-04-05T15:00:00",
+    "timezone": "America/Sao_Paulo"
+   },
+   "tbdDate": false,
+   "tbdTime": false,
+   "venue": {
+    "name": "Allianz Parque",
+    "location": {
+     "city": "Malmo",
+     "country": "SE"
+    }
+   }
+  },
+  {
+   "eventId": "t-arg",
+   "name": "Talleres vs Belgrano",
+   "category": "sports",
+   "subcategory": "football",
+   "safeUrlName": "talleres-vs-belgrano-123",
+   "performers": [
+    {
+     "name": "Talleres"
+    },
+    {
+     "name": "Belgrano"
+    }
+   ],
+   "competition": {
+    "name": "Argentine Primera División"
+   },
+   "date": {
+    "localStart": "2027-02-07T19:00:00",
+    "timezone": "America/Sao_Paulo"
+   },
+   "tbdDate": false,
+   "tbdTime": false,
+   "venue": {
+    "name": "Allianz Parque",
+    "location": {
+     "city": "Cordoba",
+     "country": "AR"
+    }
+   }
+  },
+  {
+   "eventId": "t-one",
+   "name": "River Plate vs Huracan",
+   "category": "sports",
+   "subcategory": "football",
+   "safeUrlName": "river-plate-vs-huracan-123",
+   "performers": [
+    {
+     "name": "River Plate"
+    },
+    {
+     "name": "Huracan"
+    }
+   ],
+   "competition": {
+    "name": "Liga Profesional (Argentina)"
+   },
+   "date": {
+    "localStart": "2027-02-14T20:00:00",
+    "timezone": "America/Sao_Paulo"
+   },
+   "tbdDate": false,
+   "tbdTime": false,
+   "venue": {
+    "name": "Allianz Parque",
+    "location": {
+     "city": "Buenos Aires",
+     "country": "AR"
+    }
+   }
+  },
+  {
+   "eventId": "t-afl",
+   "name": "Carlton vs Collingwood",
+   "category": "sports",
+   "subcategory": "football",
+   "safeUrlName": "carlton-vs-collingwood-123",
+   "performers": [
+    {
+     "name": "Carlton"
+    },
+    {
+     "name": "Collingwood"
+    }
+   ],
+   "competition": {
+    "name": "AFL Premiership"
+   },
+   "date": {
+    "localStart": "2027-03-20T19:00:00",
+    "timezone": "America/Sao_Paulo"
+   },
+   "tbdDate": false,
+   "tbdTime": false,
+   "venue": {
+    "name": "Allianz Parque",
+    "location": {
+     "city": "Melbourne",
+     "country": "AU"
+    }
+   }
+  },
+  {
+   "eventId": "t-tbd",
+   "name": "River Plate vs Boca Juniors",
+   "category": "sports",
+   "subcategory": "football",
+   "safeUrlName": "river-plate-vs-boca-juniors-123",
+   "performers": [
+    {
+     "name": "River Plate"
+    },
+    {
+     "name": "Boca Juniors"
+    }
+   ],
+   "competition": {
+    "name": "Liga Profesional (Argentina)"
+   },
+   "date": {
+    "localStart": "2027-05-01T00:00:00",
+    "timezone": "America/Sao_Paulo"
+   },
+   "tbdDate": true,
+   "tbdTime": true,
+   "venue": {
+    "name": "Allianz Parque",
+    "location": {
+     "city": "Buenos Aires",
+     "country": "AR"
+    }
+   }
+  },
+  {
+   "eventId": "t-name",
+   "name": "Boca Juniors vs Racing Club",
+   "category": "sports",
+   "subcategory": "football",
+   "safeUrlName": "boca-juniors-vs-racing-club-123",
+   "performers": [],
+   "competition": {
+    "name": "Liga Profesional (Argentina)"
+   },
+   "date": {
+    "localStart": "2027-03-01T21:00:00",
+    "timezone": "America/Sao_Paulo"
+   },
+   "tbdDate": false,
+   "tbdTime": false,
+   "venue": {
+    "name": "Allianz Parque",
+    "location": {
+     "city": "Buenos Aires",
+     "country": "AR"
+    }
+   }
+  }
+ ],
+ "meta": {
+  "total": 8
+ }
+}

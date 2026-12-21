@@ -43,6 +43,10 @@ FX_USD_EUR=0.9 node run.mjs --xml test/datos/fta.xml --datos test/datos --hoy 20
 
 Archivos: `lib/match.mjs` (núcleo), `lib/escritura.mjs` (escritura y deshacer), `lib/participants.mjs` (equipos y alias), `lib/shopify.mjs` (lectura de Shopify), `suppliers/fta.mjs` (lector de FTA), `run.mjs` (informe).
 
+## Ticombo (21 dic, sin precio)
+
+Proveedor `ticombo` del mismo workflow (secreto `TICOMBO_API_KEY`). Lee todo el fútbol de su API por páginas (`/events?subcategory=football`), sin precio: el precio «desde» no se toca. Enlace con el mismo formato que las fichas migradas (Partnerize, `camref` de la variable `TICOMBO_CAMREF` o el de siempre). Con la lista de competiciones de Shopify: si no está ningún equipo y la competición no está en la lista (o no está activa), el partido va a «fuera» y cuenta en la tabla «Competiciones que no trabajas»; si falta un equipo, o los dos en una competición activa, a «revisar» (tabla «Equipos que faltan»). El fútbol australiano (AFL) queda fuera. De momento solo modo prueba. Lector: `suppliers/ticombo.mjs`.
+
 ## Bloque 6: normalizar datos antes del lanzamiento
 
 Workflow **Lanzamiento - normalizar datos** (`.github/workflows/normalizar.yml`, script `sync/normalizar.mjs`). Se lanza a mano desde Actions.
