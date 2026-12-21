@@ -60,7 +60,8 @@ export function datosTarjeta(p) {
     handle: p.handle,
     comp: (comp ? `${comp} · ` : '') + 'Tickets',
     home: h || null, away: final ? null : a || null,
-    lugar: [estadio, ciudad].filter(Boolean).join(' · '),
+    // si el nombre del estadio ya lleva la ciudad («Johan Cruyff Stadium in Sant Joan Despí»), no se repite
+    lugar: [estadio, estadio.toLowerCase().includes(ciudad.toLowerCase()) ? '' : ciudad].filter(Boolean).join(' · '),
     fecha: f,
   };
   const partido = d.away ? `${h.name} vs ${a.name}` : h ? h.name : p.title;
@@ -92,7 +93,8 @@ export function htmlTarjeta(d, formato, fuentes = []) {
   const k = cuadrada
     ? { pad: 48, foot: 84, nombre: 88, vs: 26, comp: 22, lugar: 26, dot: 34, notch: 28 }
     : { pad: 36, foot: 64, nombre: 64, vs: 22, comp: 19, lugar: 22, dot: 30, notch: 24 };
-  const eq = e => `<div class="team">${bolita(e, k.dot)}<span class="name fit">${esc(e.name)}</span></div>`;
+  // una final sin color no lleva bolita (no es un equipo)
+  const eq = e => `<div class="team">${d.away || e.c1 ? bolita(e, k.dot) : ''}<span class="name fit">${esc(e.name)}</span></div>`;
   const equipos = d.away
     ? `${eq(d.home)}<div class="vs">VS</div>${eq(d.away)}`
     : d.home ? eq(d.home) : '';
@@ -110,7 +112,7 @@ body{font-family:InterT,Inter,system-ui,sans-serif;-webkit-font-smoothing:antial
 .comp{font-weight:600;font-size:${k.comp}px;letter-spacing:.1em;text-transform:uppercase;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .teams{display:flex;flex-direction:column;gap:${cuadrada ? 10 : 6}px}
 .team{display:flex;align-items:center;gap:${cuadrada ? 22 : 18}px;min-width:0}
-.dot{flex:none;border-radius:50%;box-shadow:inset 0 0 0 2px rgba(17,24,39,.08)}
+.dot{flex:none;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 4px #D1D5DB}
 .name{font-weight:800;font-size:${k.nombre}px;line-height:1.08;letter-spacing:-.025em;color:#111827;white-space:nowrap;min-width:0}
 .vs{font-weight:700;font-size:${k.vs}px;letter-spacing:.14em;color:#9CA3AF;padding-left:${k.dot + (cuadrada ? 22 : 18)}px}
 .place{display:flex;align-items:center;gap:12px;font-weight:500;font-size:${k.lugar}px;color:#374151;white-space:nowrap;overflow:hidden}
@@ -147,7 +149,7 @@ body{font-family:InterT,Inter,system-ui,sans-serif;-webkit-font-smoothing:antial
 // nombres largos: se reduce la letra hasta que quepan en su línea (después de cargar la fuente)
 document.fonts.ready.then(() => {
 for (const el of document.querySelectorAll('.fit')) {
-  const max = el.parentElement.clientWidth - el.previousElementSibling.offsetWidth - ${cuadrada ? 22 : 18};
+  const max = el.parentElement.clientWidth - (el.previousElementSibling ? el.previousElementSibling.offsetWidth : 0) - ${cuadrada ? 22 : 18};
   let s = parseFloat(getComputedStyle(el).fontSize);
   while (el.scrollWidth > max && s > 24) { s -= 2; el.style.fontSize = s + 'px'; }
 }

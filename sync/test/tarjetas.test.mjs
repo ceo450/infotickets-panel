@@ -46,6 +46,11 @@ test('final contra «Por definir»: un solo nombre', () => {
   assert.ok(!htmlTarjeta(d, 'cuadrada').includes('class="vs"'));
 });
 
+test('lugar: no repite la ciudad si ya va en el nombre del estadio', () => {
+  assert.equal(datosTarjeta({ ...base, estadio: 'Johan Cruyff Stadium in Sant Joan Despí', ubicacion: 'Sant Joan Despí' }).lugar, 'Johan Cruyff Stadium in Sant Joan Despí');
+  assert.equal(datosTarjeta(base).lugar, 'Maracanã Stadium · Rio de Janeiro');
+});
+
 test('faltan datos: sin fecha o sin estadio', () => {
   assert.deepEqual(datosTarjeta({ ...base, date: '', estadio: '' }).falta, ['fecha', 'estadio']);
 });
