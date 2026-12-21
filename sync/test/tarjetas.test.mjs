@@ -44,6 +44,8 @@ test('final contra «Por definir»: un solo nombre', () => {
   assert.equal(d.away, null);
   assert.ok(d.alt.startsWith('Champions League Final tickets – '));
   assert.ok(!htmlTarjeta(d, 'cuadrada').includes('class="vs"'));
+  assert.ok(htmlTarjeta(d, 'cuadrada').includes('class="star"'));
+  assert.ok(!htmlTarjeta(datosTarjeta(base), 'cuadrada').includes('class="star"'));
 });
 
 test('lugar: no repite la ciudad si ya va en el nombre del estadio', () => {

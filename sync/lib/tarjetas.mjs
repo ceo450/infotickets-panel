@@ -60,6 +60,7 @@ export function datosTarjeta(p) {
     handle: p.handle,
     comp: (comp ? `${comp} · ` : '') + 'Tickets',
     home: h || null, away: final ? null : a || null,
+    icono: final ? 'estrella' : 'bolitas', // finales y eventos: una estrella en lugar de la bolita
     // si el nombre del estadio ya lleva la ciudad («Johan Cruyff Stadium in Sant Joan Despí»), no se repite
     lugar: [estadio, estadio.toLowerCase().includes(ciudad.toLowerCase()) ? '' : ciudad].filter(Boolean).join(' · '),
     fecha: f,
@@ -83,6 +84,8 @@ function bolita(e, size) {
   return `<span class="dot" style="width:${size}px;height:${size}px;background:linear-gradient(90deg,${c1} 50%,${c2} 50%)"></span>`;
 }
 
+const ESTRELLA = size => `<svg class="star" width="${size}" height="${size}" viewBox="0 0 24 24"><path fill="#2D9B8E" d="M12 1.8l3.09 6.26 6.91 1-5 4.87 1.18 6.88L12 17.56l-6.18 3.25L7 13.93 2 9.06l6.91-1z"/></svg>`;
+
 const PIN = `<svg viewBox="0 0 24 24" fill="none" stroke="#2D9B8E" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.6"/></svg>`;
 
 // fuentes: [{ peso, url }] (archivos woff2 de Inter); en local puede ir vacío si Inter está instalada
@@ -93,8 +96,8 @@ export function htmlTarjeta(d, formato, fuentes = []) {
   const k = cuadrada
     ? { pad: 48, foot: 84, nombre: 88, vs: 26, comp: 22, lugar: 26, dot: 34, notch: 28 }
     : { pad: 36, foot: 64, nombre: 64, vs: 22, comp: 19, lugar: 22, dot: 30, notch: 24 };
-  // una final sin color no lleva bolita (no es un equipo)
-  const eq = e => `<div class="team">${d.away || e.c1 ? bolita(e, k.dot) : ''}<span class="name fit">${esc(e.name)}</span></div>`;
+  // una final o evento lleva una estrella en lugar de la bolita (no es un equipo)
+  const eq = e => `<div class="team">${d.icono === 'estrella' ? ESTRELLA(k.dot + 16) : bolita(e, k.dot)}<span class="name fit">${esc(e.name)}</span></div>`;
   const equipos = d.away
     ? `${eq(d.home)}<div class="vs">VS</div>${eq(d.away)}`
     : d.home ? eq(d.home) : '';
@@ -112,6 +115,7 @@ body{font-family:InterT,Inter,system-ui,sans-serif;-webkit-font-smoothing:antial
 .comp{font-weight:600;font-size:${k.comp}px;letter-spacing:.1em;text-transform:uppercase;color:#6B7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .teams{display:flex;flex-direction:column;gap:${cuadrada ? 10 : 6}px}
 .team{display:flex;align-items:center;gap:${cuadrada ? 22 : 18}px;min-width:0}
+.star{flex:none}
 .dot{flex:none;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 4px #D1D5DB}
 .name{font-weight:800;font-size:${k.nombre}px;line-height:1.08;letter-spacing:-.025em;color:#111827;white-space:nowrap;min-width:0}
 .vs{font-weight:700;font-size:${k.vs}px;letter-spacing:.14em;color:#9CA3AF;padding-left:${k.dot + (cuadrada ? 22 : 18)}px}
