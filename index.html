@@ -97,6 +97,7 @@
   <div class="nav-tab" onclick="showPage('migracion')" id="tab-migracion">🔄 Migración</div>
   <div class="nav-tab" onclick="showPage('aprobar')" id="tab-aprobar">✅ Aprobar</div>
   <div class="nav-tab" onclick="showPage('paises'); paLoad()" id="tab-paises">🌍 Países</div>
+  <div class="nav-tab" onclick="showPage('pendientes'); peLoad()" id="tab-pendientes">🧩 Pendientes</div>
 </header>
 <!-- PAGE: PANEL -->
 <div class="page active" id="page-panel">
@@ -207,6 +208,32 @@
       <button class="btn-secondary" id="pa-quitar-btn" onclick="paCambiar('quitar')" disabled>－ Quitar</button>
     </div>
     <div id="pa-msg" style="margin-top:10px"></div>
+  </div>
+</div>
+</div>
+<!-- PAGE: PENDIENTES (21 dic): competiciones que no trabajas y equipos que faltan -->
+<div class="page" id="page-pendientes">
+<div class="container">
+  <div class="card">
+    <p class="card-title">🧩 Lo que la sincronización deja fuera o sin crear</p>
+    <div class="tip">Sale de la última sincronización de Ticombo (también en modo prueba). Aquí decides <b>sí o no</b>; los cambios se ven en la <b>siguiente</b> sincronización.<br>
+    <b>Competiciones que no trabajas</b>: partidos en los que no está ningún equipo de la lista y cuya competición no está en la lista de competiciones.
+    <b>✅ Sí</b> la añade a la lista (activa) con el nombre y tipo que pongas: sus partidos pasarán a crearse o a «Equipos que faltan».
+    <b>🚫 No</b> la añade como desactivada: deja de salir aquí y sus partidos siguen fuera. Se puede cambiar después en Shopify (Contenido → Metaobjetos → Competition).<br>
+    <b>Equipos que faltan</b>: nombres que usa el proveedor y no están en la lista de participantes. <b>Es alias de</b>: elige el equipo que ya existe y pulsa ✔ (se guarda el nombre como alias).
+    <b>➕ Crear</b>: da de alta el equipo con el código propuesto (3 letras + sexo + A + país + número, revisa que esté bien). Sin colección: sus partidos saldrán como candidatos o se crearán si el rival tiene colección.<br>
+    El fútbol australiano (AFL) queda fuera siempre.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="btn-secondary" onclick="peLoad(true)">🔄 Cargar</button>
+      <span id="pe-estado" style="font-size:13px;color:#6e6e73"></span>
+    </div>
+    <datalist id="pe-parts"></datalist>
+    <h3 style="font-size:15px;margin:18px 0 8px">🏆 Competiciones que no trabajas <span id="pe-nc" style="color:#6e6e73;font-weight:400"></span></h3>
+    <div id="pe-comps"></div>
+    <h3 style="font-size:15px;margin:22px 0 8px">👥 Equipos que faltan <span id="pe-ne" style="color:#6e6e73;font-weight:400"></span></h3>
+    <div style="margin-bottom:8px"><input id="pe-filtro" placeholder="Filtrar por equipo o competición…" oninput="peRenderEquipos()" style="min-width:300px"></div>
+    <div id="pe-equipos"></div>
+    <div id="pe-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:200px;overflow:auto;white-space:pre-wrap"></div>
   </div>
 </div>
 </div>
@@ -1488,6 +1515,131 @@ function mgCSV() {
   a.download = `migracion_analisis_${new Date().toISOString().slice(0,10)}.csv`; a.click();
 }
 
+// ── PENDIENTES (21 dic): competiciones que no trabajas y equipos que faltan ──
+// Datos: campo de la tienda sync.pendientes_ticombo, que deja cada sincronización de Ticombo.
+let peData = null, peParts = [], peComps = [], peHechos = {};
+const PE_KEY = 'pendientes_ticombo';
+function peLog(l) { const el = document.getElementById('pe-log'); el.textContent += l + '\n'; el.scrollTop = el.scrollHeight; }
+function peSlug(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+function peNorm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim(); }
+function pePais(code) { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code; } catch (e) { return code || ''; } }
+function peHechosKey() { return 'pe-hechos-' + (peData?.ejecucion || ''); }
+function peMarcar(tipo, nombre, txt) { peHechos[tipo + '|' + nombre] = txt; try { localStorage.setItem(peHechosKey(), JSON.stringify(peHechos)); } catch (e) {} }
+// Nombre para la web: sin FC, CF, AFC… ni años de fundación (se puede editar antes de crear).
+function peLimpio(n) {
+  return String(n || '').replace(/^1\.\s*/, '').replace(/\b(F\.?C\.?|C\.?F\.?|A\.?F\.?C\.?|S\.?C\.?|S\.?V\.?|S\.?G\.?|e\.V\.)(?=\s|$)/g, '').replace(/\b(18|19|20)\d{2}\b/g, '').replace(/\s+/g, ' ').trim() || n;
+}
+const PE_PREFIJOS = new Set(['fc','cf','afc','sc','sv','sg','ac','as','us','ss','ssc','cd','ud','rc','rcd','sd','ca','cs','fk','nk','sk','bk','if','vfl','vfb','tsg','spvgg','fsv','tsv','kv','krc','rsc','royal','club','de','la','el','1','1.','al','sporting de','hnk','gnk','ofk','pfc','afk','tj','mfk','ks','gks','cfr','csm','fcsb','ad','sl','ec','se','cr','ga','sa','asd']);
+function peCodigo(nombre, sexo, pais) {
+  const ws = peNorm(nombre).split(' ').filter(Boolean);
+  const resto = ws.filter(w => !PE_PREFIJOS.has(w) && !/^\d+$/.test(w));
+  let letras = (resto.join('') || ws.join('')).toUpperCase().replace(/[^A-Z]/g, '');
+  letras = (letras + 'XXX').slice(0, 3);
+  const base = letras + (sexo === 'F' ? 'F' : 'M') + 'A' + (String(pais || 'XX').toUpperCase().slice(0, 2));
+  const usados = new Set(peParts.map(p => p.codigo));
+  for (let n = 1; n < 10; n++) if (!usados.has(base + n)) return base + n;
+  return base + '9';
+}
+async function peLoad(forzar) {
+  if (peData && !forzar) return;
+  if (!shopifyConfigured()) { document.getElementById('pe-estado').textContent = 'Faltan datos de Shopify (⚙️ Configuración).'; return; }
+  const est = document.getElementById('pe-estado');
+  try {
+    est.textContent = '⏳ Leyendo los pendientes…';
+    const d = await mgGQL(`{ shop { metafield(namespace:"sync", key:"${PE_KEY}"){ value updatedAt } } }`);
+    if (!d.shop.metafield) { est.textContent = 'Aún no hay pendientes: lanza la sincronización de Ticombo (modo prueba) en GitHub Actions.'; return; }
+    peData = JSON.parse(d.shop.metafield.value);
+    try { peHechos = JSON.parse(localStorage.getItem(peHechosKey()) || '{}'); } catch (e) { peHechos = {}; }
+    est.textContent = '⏳ Leyendo participantes y competiciones…';
+    peParts = []; let after = null;
+    do {
+      const q = await mgGQL(`query($a:String){ metaobjects(type:"participant", first:250, after:$a){ pageInfo{hasNextPage endCursor} nodes{ id handle name:field(key:"name"){value} codigo:field(key:"codigo"){value} alias:field(key:"alias"){value} pais:field(key:"pais"){value} } } }`, { a: after });
+      q.metaobjects.nodes.forEach(n => { let alias = []; try { alias = JSON.parse(n.alias?.value || '[]'); } catch (e) {} peParts.push({ id: n.id, name: n.name?.value || '', codigo: (n.codigo?.value || n.handle || '').toUpperCase(), alias, pais: n.pais?.value || '' }); });
+      after = q.metaobjects.pageInfo.hasNextPage ? q.metaobjects.pageInfo.endCursor : null;
+    } while (after);
+    const c = await mgGQL(`{ metaobjects(type:"competition", first:250){ nodes{ id name:field(key:"name"){value} alias:field(key:"alias"){value} activa:field(key:"activa"){value} } } }`);
+    peComps = c.metaobjects.nodes.map(n => { let alias = []; try { alias = JSON.parse(n.alias?.value || '[]'); } catch (e) {} return { id: n.id, name: n.name?.value || '', alias, activa: n.activa?.value !== 'false' }; });
+    document.getElementById('pe-parts').innerHTML = peParts.filter(p => !/XX\d$/.test(p.codigo)).map(p => `<option value="${mgEsc(p.name)} — ${p.codigo}">`).join('');
+    const f = new Date(peData.fecha || d.shop.metafield.updatedAt);
+    est.innerHTML = `Sincronización de ${mgEsc(peData.proveedor)} del ${f.toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} (ejecución ${mgEsc(peData.ejecucion)}) · ${peParts.length} participantes · ${peComps.length} competiciones en la lista`;
+    peRenderComps(); peRenderEquipos();
+  } catch (e) { est.textContent = '❌ ' + e.message; }
+}
+function peYaEnLista(nombre) { const n = peNorm(nombre); return peComps.find(c => [c.name, ...c.alias].some(x => peNorm(x) === n)); }
+function peRenderComps() {
+  const rows = (peData?.competiciones || []);
+  const pend = rows.filter(c => !peHechos['c|' + c.nombre] && !peYaEnLista(c.nombre));
+  document.getElementById('pe-nc').textContent = `(${pend.length} por decidir · ${pend.reduce((s, c) => s + c.partidos, 0)} partidos)`;
+  document.getElementById('pe-comps').innerHTML = !rows.length ? '<div class="tip">Ninguna.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th>Competición (proveedor)</th><th>Partidos</th><th>País</th><th>Ejemplos</th><th>Nombre en la lista</th><th>Tipo</th><th></th></tr></thead><tbody>${
+    rows.map((c, i) => {
+      const hecho = peHechos['c|' + c.nombre] || (peYaEnLista(c.nombre) ? 'ya está en la lista' : '');
+      const nombre = `${c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePais(c.pais)})` : ''}`;
+      return `<tr${hecho ? ' style="opacity:.5"' : ''}><td><b>${mgEsc(c.nombre)}</b></td><td>${c.partidos}</td><td>${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
+        <td>${hecho ? '' : `<input id="pe-cn-${i}" value="${mgEsc(nombre)}" style="min-width:220px">`}</td>
+        <td>${hecho ? '' : `<select id="pe-ct-${i}">${['Liga', 'Copa', 'Internacional'].map(x => `<option${x === c.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select>`}</td>
+        <td style="white-space:nowrap">${hecho ? `✔ ${mgEsc(hecho)}` : `<button class="btn-primary btn-sm" onclick="peCompeticion(${i}, true)">✅ Sí</button> <button class="btn-secondary btn-sm" onclick="peCompeticion(${i}, false)">🚫 No</button>`}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+async function peCompeticion(i, si) {
+  const c = peData.competiciones[i];
+  const name = (document.getElementById('pe-cn-' + i)?.value || c.nombre).trim();
+  const tipo = document.getElementById('pe-ct-' + i)?.value || c.tipo;
+  try {
+    const fields = [{ key: 'name', value: name }, { key: 'pais', value: c.tipo === 'Internacional' ? 'XX' : (c.pais || 'XX') }, { key: 'tipo', value: tipo }, { key: 'alias', value: JSON.stringify([c.nombre]) }, { key: 'activa', value: si ? 'true' : 'false' }];
+    const d = await mgGQL(`mutation($m: MetaobjectCreateInput!){ metaobjectCreate(metaobject:$m){ metaobject{ id } userErrors{ field message } } }`, { m: { type: 'competition', handle: peSlug(name), fields } });
+    const err = d.metaobjectCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
+    peComps.push({ id: d.metaobjectCreate.metaobject.id, name, alias: [c.nombre], activa: si });
+    peMarcar('c', c.nombre, si ? `añadida (${name})` : 'desactivada');
+    peLog(`${si ? '✅' : '🚫'} ${c.nombre} → ${name} (${si ? 'activa' : 'desactivada'})`);
+    peRenderComps();
+  } catch (e) { peLog('❌ ' + c.nombre + ': ' + e.message); }
+}
+function peRenderEquipos() {
+  const all = peData?.equipos || [], f = peNorm(document.getElementById('pe-filtro')?.value || '');
+  const conocido = q => peParts.find(p => [p.name, ...p.alias].some(x => peNorm(x) === peNorm(q.nombre)));
+  const rows = all.map((q, i) => ({ q, i })).filter(({ q }) => !f || peNorm(`${q.nombre} ${q.competiciones.join(' ')}`).includes(f));
+  document.getElementById('pe-ne').textContent = `(${all.filter(q => !peHechos['e|' + q.nombre] && !conocido(q)).length} por decidir)`;
+  document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th>Nombre (proveedor)</th><th>Partidos</th><th>Competición</th><th>Ejemplos</th><th>Es alias de…</th><th>…o crear: nombre · código · sexo · país</th></tr></thead><tbody>${
+    rows.slice(0, 300).map(({ q, i }) => {
+      const hecho = peHechos['e|' + q.nombre] || (conocido(q) ? `ya está (${conocido(q).codigo})` : '');
+      if (hecho) return `<tr style="opacity:.5"><td><b>${mgEsc(q.nombre)}</b></td><td>${q.partidos}</td><td style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td></td><td colspan="2">✔ ${mgEsc(hecho)}</td></tr>`;
+      return `<tr><td><b>${mgEsc(q.nombre)}</b></td><td>${q.partidos}</td><td style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
+        <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" placeholder="Escribe el equipo…" style="width:190px"> <button class="btn-secondary btn-sm" onclick="peAlias(${i})">✔</button></td>
+        <td style="white-space:nowrap"><input id="pe-en-${i}" value="${mgEsc(peLimpio(q.nombre))}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(q.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
+          <select id="pe-es-${i}"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>
+          <input id="pe-ep-${i}" value="${mgEsc(q.pais)}" style="width:38px" maxlength="2"> <button class="btn-primary btn-sm" onclick="peCrear(${i})">➕ Crear</button></td></tr>`;
+    }).join('')}</tbody></table></div>${rows.length > 300 ? `<div class="tip">Se muestran 300 de ${rows.length}: usa el filtro.</div>` : ''}`;
+}
+async function peAlias(i) {
+  const q = peData.equipos[i], v = (document.getElementById('pe-ea-' + i).value || '').trim();
+  const code = (v.match(/—\s*([A-Z0-9]{8})\s*$/) || [])[1];
+  const p = peParts.find(x => x.codigo === code) || peParts.find(x => peNorm(x.name) === peNorm(v));
+  if (!p) { peLog('⚠️ Elige el equipo de la lista que aparece al escribir'); return; }
+  try {
+    const alias = [...new Set([...p.alias, q.nombre])];
+    const d = await mgGQL(`mutation($id:ID!, $m: MetaobjectUpdateInput!){ metaobjectUpdate(id:$id, metaobject:$m){ userErrors{ field message } } }`, { id: p.id, m: { fields: [{ key: 'alias', value: JSON.stringify(alias) }] } });
+    const err = d.metaobjectUpdate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
+    p.alias = alias; peMarcar('e', q.nombre, `alias de ${p.name} (${p.codigo})`);
+    peLog(`✔ «${q.nombre}» guardado como alias de ${p.name} (${p.codigo})`); peRenderEquipos();
+  } catch (e) { peLog('❌ ' + q.nombre + ': ' + e.message); }
+}
+async function peCrear(i) {
+  const q = peData.equipos[i];
+  const name = document.getElementById('pe-en-' + i).value.trim(), codigo = document.getElementById('pe-ec-' + i).value.trim().toUpperCase();
+  const sexo = document.getElementById('pe-es-' + i).value, pais = document.getElementById('pe-ep-' + i).value.trim().toUpperCase();
+  if (!/^[A-Z]{3}[MF][ABC][A-Z]{2}\d$/.test(codigo)) { peLog(`⚠️ ${q.nombre}: el código debe tener 8 caracteres (3 letras + M/F + A/B/C + país + número), p. ej. WERMADE1`); return; }
+  if (codigo[3] !== sexo) { peLog(`⚠️ ${q.nombre}: la 4.ª letra del código (${codigo[3]}) no casa con el sexo (${sexo})`); return; }
+  if (peParts.some(p => p.codigo === codigo)) { peLog(`⚠️ ${q.nombre}: el código ${codigo} ya existe`); return; }
+  try {
+    const fields = [{ key: 'name', value: name }, { key: 'nombre_web', value: name }, { key: 'tipo', value: 'Equipo' }, { key: 'codigo', value: codigo }, { key: 'sexo', value: sexo }, { key: 'pais', value: pais || codigo.slice(5, 7) }, { key: 'alias', value: JSON.stringify([...new Set([q.nombre])]) }];
+    if (codigo[4] !== 'A') fields.push({ key: 'filial', value: codigo[4] });
+    const d = await mgGQL(`mutation($m: MetaobjectCreateInput!){ metaobjectCreate(metaobject:$m){ metaobject{ id } userErrors{ field message } } }`, { m: { type: 'participant', handle: codigo.toLowerCase(), fields } });
+    const err = d.metaobjectCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
+    peParts.push({ id: d.metaobjectCreate.metaobject.id, name, codigo, alias: [q.nombre], pais });
+    peMarcar('e', q.nombre, `creado ${name} (${codigo})`);
+    peLog(`➕ ${name} creado con el código ${codigo} (alias «${q.nombre}»)`); peRenderEquipos();
+  } catch (e) { peLog('❌ ' + q.nombre + ': ' + e.message); }
+}
 // ── PAÍSES (Bloque 6, 14 dic): desplegable custom.country en Shopify ─────────
 const PA_MAX = 128;
 const PA_NO_PAISES = new Set(['DD','CS','YU','FX','SU','ZR','TP','BU','NT','AN','UK','EU','EZ','UN','QO','XA','XB','AC','CP','DG','EA','IC','TA','XX']);

@@ -47,6 +47,10 @@ Archivos: `lib/match.mjs` (núcleo), `lib/escritura.mjs` (escritura y deshacer),
 
 Proveedor `ticombo` del mismo workflow (secreto `TICOMBO_API_KEY`). Lee todo el fútbol de su API por páginas (`/events?subcategory=football`), sin precio: el precio «desde» no se toca. Enlace con el mismo formato que las fichas migradas (Partnerize, `camref` de la variable `TICOMBO_CAMREF` o el de siempre). Con la lista de competiciones de Shopify: si no está ningún equipo y la competición no está en la lista (o no está activa), el partido va a «fuera» y cuenta en la tabla «Competiciones que no trabajas»; si falta un equipo, o los dos en una competición activa, a «revisar» (tabla «Equipos que faltan»). El fútbol australiano (AFL) queda fuera. De momento solo modo prueba. Lector: `suppliers/ticombo.mjs`.
 
+El listado por páginas de Ticombo se descoloca mientras se lee: si la primera pasada trae repetidos se hace una segunda y se juntan. Antes de proponer una baja («quitar») se mira cada evento por su ID (`/events/{id}`); si sigue a la venta se mantiene y si no se puede comprobar, no se quita.
+
+Cada sincronización de Ticombo (también en prueba) guarda en la tienda el campo `sync.pendientes_ticombo` (JSON, `lib/pendientes.mjs`) con las competiciones que no se trabajan y los equipos que faltan. Lo lee la pestaña **🧩 Pendientes** del panel, donde Miquel decide: competición sí (activa) o no (desactivada, deja de salir), y equipo como alias de uno existente o nuevo con su código.
+
 ## Bloque 6: normalizar datos antes del lanzamiento
 
 Workflow **Lanzamiento - normalizar datos** (`.github/workflows/normalizar.yml`, script `sync/normalizar.mjs`). Se lanza a mano desde Actions.

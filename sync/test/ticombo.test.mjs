@@ -59,3 +59,22 @@ test('fecha de relleno (1 ene 2030) = por confirmar; pagos sueltos no son partid
   ]);
   assert.equal(a.porConfirmar, true); assert.equal(b.category, 'no es un partido');
 });
+test('pendientes para el panel: competiciones fuera y equipos que faltan', async () => {
+  const { pendientes, tipoCompeticion } = await import('../lib/pendientes.mjs');
+  const p = pendientes(rows, { proveedor: 'Ticombo' });
+  assert.deepEqual(p.competiciones.map(c => [c.nombre, c.partidos, c.pais, c.tipo]), [['Allsvenskan', 1, 'SE', 'Liga']]);
+  const n = p.equipos.map(q => q.nombre).sort();
+  assert.deepEqual(n, ['Belgrano', 'Huracan', 'Talleres']);
+  assert.equal(p.equipos.find(q => q.nombre === 'Talleres').pais, 'AR');
+  assert.equal(tipoCompeticion('Coppa Italia'), 'Copa'); assert.equal(tipoCompeticion('Euro 2028 Qualifying'), 'Internacional');
+});
+test('competición desactivada en la lista → fuera, pero no sale como pendiente', () => {
+  const comps = [...competiciones, { id: 'C3', name: 'Allsvenskan (Sweden)', alias: ['Allsvenskan'], activa: false }];
+  const r2 = plan(events, { supplier, products, participants, today: '2026-11-30', competiciones: comps });
+  const r = r2.find(x => x.evento?.id === 't-swe');
+  assert.equal(r.accion, 'fuera'); assert.equal(r.competicionFuera, undefined);
+});
+test('bajas no comprobadas (noQuitar) no se quitan', () => {
+  const r2 = plan(events, { supplier, products, participants, today: '2026-11-30', competiciones, noQuitar: new Set(['xyz']) });
+  assert.ok(!r2.some(r => r.accion === 'quitar'));
+});

@@ -86,7 +86,7 @@ export function buscarCompeticion(competiciones, nombre) {
 // competiciones (opcional, 21 dic, regla del 11 dic para catálogos grandes como Ticombo): si NO falta
 // ningún equipo no cambia nada; si faltan LOS DOS y la competición no está en la lista o no está activa,
 // el partido va a «fuera» (competición que no trabajas) en vez de a revisar.
-export function plan(events, { supplier, products, participants, today, ventana = VENTANA_DIAS, catalogoCompleto = true, rechazadas = new Set(), competiciones = null }) {
+export function plan(events, { supplier, products, participants, today, ventana = VENTANA_DIAS, catalogoCompleto = true, rechazadas = new Set(), competiciones = null, noQuitar = new Set() }) {
   const P = supplier.prefijo;
   const kId = `${P}_event_id`, kUrl = `${P}_url`, kPrice = `${P}_price_from`;
   const { idx } = prepareProducts(products, participants);
@@ -148,7 +148,8 @@ export function plan(events, { supplier, products, participants, today, ventana 
     const L = findParticipant(idx, ev.home, ctx), V = findParticipant(idx, ev.away, ctx);
     if (L.err && V.err && competiciones) {
       const c = buscarCompeticion(competiciones, ev.comp);
-      if (!c || !c.activa) { add('fuera', ev, { motivo: `competición que no trabajas: ${ev.comp || 'sin competición'}`, competicionFuera: ev.comp || 'sin competición' }); continue; }
+      if (!c) { add('fuera', ev, { motivo: `competición que no trabajas: ${ev.comp || 'sin competición'}`, competicionFuera: ev.comp || 'sin competición' }); continue; }
+      if (!c.activa) { add('fuera', ev, { motivo: `competición desactivada en la lista: ${c.name}` }); continue; }
       add('revisar', ev, { motivo: `faltan los dos equipos en una competición activa (${c.name}): "${ev.home}" y "${ev.away}"`, faltan: [ev.home, ev.away] });
       continue;
     }
@@ -213,7 +214,7 @@ export function plan(events, { supplier, products, participants, today, ventana 
     const ids = new Set(events.flatMap(e => [e.id, ...(e.altIds || [])].map(String)));
     for (const pr of live) {
       const id = pr.suppliers[kId];
-      if (!id || ids.has(id) || !isActive(pr)) continue;
+      if (!id || ids.has(id) || noQuitar.has(id) || !isActive(pr)) continue;
       const d = keyDate(pr.matchKey) || pr.legacyDate || '';
       if (d && d < today) continue; // ya jugado: se archiva aparte
       add('quitar', null, { ficha: ficha(pr), motivo: `el evento ${id} ya no está en el catálogo de ${supplier.name}`, cambios: [{ campo: 'active', antes: '+ ' + supplier.name, despues: 'sin ' + supplier.name }] });

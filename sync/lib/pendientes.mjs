@@ -1,0 +1,55 @@
+// Pendientes para la pestaña 🧩 Pendientes del panel (21 dic): lo que la sincronización deja fuera
+// por competición y los equipos que faltan en la lista, para que Miquel decida sí o no.
+// Se guarda en un campo de la tienda: shop.metafield sync.pendientes_<proveedor> (JSON).
+import { WOMEN, norm } from './participants.mjs';
+
+const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
+const inc = (m, k) => k && m.set(k, (m.get(k) || 0) + 1);
+const ejemplo = e => `${e.date || ''} · ${e.home} vs ${e.away}`;
+
+export function tipoCompeticion(nombre) {
+  const n = String(nombre || '').toLowerCase();
+  if (/qualif|nations league|world cup|euro\b|euro \d|champions league|europa league|conference|libertadores|sudamericana|concacaf|afc |caf |international|friendl|olympic/.test(n)) return 'Internacional';
+  if (/\bcup\b|copa|coupe|pokal|coppa|trophy|shield|taça|beker|super ?cup/.test(n)) return 'Copa';
+  return 'Liga';
+}
+
+export function pendientes(rows, { proveedor, ejecucion, fecha }) {
+  const comps = new Map(), equipos = new Map();
+  for (const r of rows) {
+    const e = r.evento || {};
+    if (r.competicionFuera) {
+      const c = comps.get(r.competicionFuera) || { nombre: r.competicionFuera, partidos: 0, paises: new Map(), ejemplos: [] };
+      c.partidos++; inc(c.paises, e.country);
+      if (c.ejemplos.length < 4) c.ejemplos.push(ejemplo(e));
+      comps.set(r.competicionFuera, c);
+    }
+    if (r.accion === 'revisar') for (const nombre of r.faltan || []) {
+      const k = norm(nombre);
+      if (!k || /^tbd\b|to be (confirmed|decided)|por definir/.test(k)) continue;
+      const q = equipos.get(k) || { nombre, partidos: 0, paises: new Map(), otros: new Map(), comps: new Map(), ejemplos: [], femenino: WOMEN.test(norm(`${nombre} ${e.competicion || ''}`)) };
+      q.partidos++; inc(q.comps, e.competicion);
+      if (nombre === e.home) inc(q.paises, e.country); else inc(q.otros, e.country); // país: donde juega en casa (si no, donde juega)
+      if (q.ejemplos.length < 3) q.ejemplos.push(ejemplo(e));
+      equipos.set(k, q);
+    }
+  }
+  return {
+    proveedor, ejecucion, fecha,
+    competiciones: [...comps.values()].sort((a, b) => b.partidos - a.partidos).map(c => ({ nombre: c.nombre, partidos: c.partidos, pais: top(c.paises, 1)[0] || '', tipo: tipoCompeticion(c.nombre), ejemplos: c.ejemplos })),
+    equipos: [...equipos.values()].sort((a, b) => b.partidos - a.partidos).slice(0, 600).map(q => ({ nombre: q.nombre, partidos: q.partidos, pais: top(q.paises, 1)[0] || top(q.otros, 1)[0] || '', sexo: q.femenino ? 'F' : 'M', competiciones: top(q.comps, 3), ejemplos: q.ejemplos })),
+  };
+}
+
+// Guarda el JSON en el campo de la tienda. Devuelve los bytes guardados.
+export async function guardarPendientes(gql, handle, pend) {
+  let p = { ...pend }, txt = JSON.stringify(p);
+  while (txt.length > 120000 && p.equipos.length > 50) { p = { ...p, equipos: p.equipos.slice(0, Math.floor(p.equipos.length * 0.8)) }; txt = JSON.stringify(p); }
+  const shop = await gql(`{ shop { id } }`);
+  const key = 'pendientes_' + String(handle).replace(/[^a-z0-9]+/gi, '_');
+  const d = await gql(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ field message } } }`,
+    { m: [{ ownerId: shop.shop.id, namespace: 'sync', key, type: 'json', value: txt }] });
+  const err = d.metafieldsSet?.userErrors || [];
+  if (err.length) throw new Error(err.map(e => e.message).join('; '));
+  return txt.length;
+}

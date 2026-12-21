@@ -30,8 +30,8 @@ async function get(ep) {
   }
 }
 
-// Descarga el catálogo completo de fútbol. Devuelve { items, total, paginas }.
-export async function leerCatalogo({ limite = 100, log = () => {} } = {}) {
+// Una pasada por todas las páginas.
+async function pasada(limite, log) {
   const items = [];
   let total = null, page = 1;
   while (true) {
@@ -45,6 +45,42 @@ export async function leerCatalogo({ limite = 100, log = () => {} } = {}) {
     await sleep(150);
   }
   return { items, total, paginas: page };
+}
+
+// Descarga el catálogo completo de fútbol. El listado por páginas se descoloca mientras se lee
+// (21 dic: 51 repetidos en 9.982, y partidos a la venta que no salían, como Milan vs Torino), así que
+// si en la primera pasada hay repetidos se hace una segunda y se juntan las dos.
+export async function leerCatalogo({ limite = 100, log = () => {} } = {}) {
+  const a = await pasada(limite, log);
+  const by = new Map(a.items.map(it => [s(it.eventId ?? it.id), it]));
+  const repetidos = a.items.length - by.size;
+  let nuevosSegunda = 0, paginas = a.paginas;
+  if (repetidos > 0) {
+    const b = await pasada(limite, log);
+    paginas += b.paginas;
+    for (const it of b.items) { const k = s(it.eventId ?? it.id); if (!by.has(k)) { by.set(k, it); nuevosSegunda++; } }
+  }
+  return { items: [...by.values()], total: a.total, paginas, repetidos, nuevosSegunda, pasadas: repetidos > 0 ? 2 : 1 };
+}
+
+// Comprueba uno a uno eventos que no han salido en el listado (posibles bajas).
+// Devuelve { vivos: [eventos de la API], muertos: [ids], dudosos: [ids] }.
+export async function comprobarIds(ids, hoy) {
+  const vivos = [], muertos = [], dudosos = [];
+  for (const id of ids) {
+    try {
+      const d = await get(`/events/${encodeURIComponent(id)}`);
+      const ev = d?.data && !Array.isArray(d.data) ? d.data : d;
+      const fecha = s(ev?.date?.localStart).slice(0, 10);
+      const activo = !ev?.status || /active|on ?sale|published/i.test(s(ev.status));
+      if (ev?.eventId || ev?.id) { if (activo && (!fecha || fecha >= hoy)) vivos.push(ev); else muertos.push(id); }
+      else dudosos.push(id);
+    } catch (e) {
+      (/HTTP (404|410)/.test(e.message) ? muertos : dudosos).push(id);
+    }
+    await sleep(150);
+  }
+  return { vivos, muertos, dudosos };
 }
 
 // ── Lectura de cada campo ─────────────────────────────────────────────────────

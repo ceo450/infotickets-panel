@@ -21,6 +21,7 @@ import * as fta from './suppliers/fta.mjs';
 import * as impact from './suppliers/impact.mjs';
 import * as ticombo from './suppliers/ticombo.mjs';
 import { preparar, aplicar, revertir } from './lib/escritura.mjs';
+import { pendientes, guardarPendientes } from './lib/pendientes.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -54,9 +55,9 @@ async function leerCatalogo() {
     const json = opt('json'); // pruebas: respuesta guardada de la API
     if (json && typeof json === 'string') { const d = JSON.parse(fs.readFileSync(json, 'utf8')); const items = Array.isArray(d) ? d : d.data || []; return { items, total: items.length, origen: path.basename(json) }; }
     if (!P.lector.hasCredentials()) throw new Error('Falta el secreto TICOMBO_API_KEY');
-    const { items, total, paginas } = await P.lector.leerCatalogo({ log: (n, t) => process.stdout.write(`\r  Catálogo de ${proveedor}: ${n}${t ? ' / ' + t : ''}   `) });
+    const { items, total, paginas, repetidos, nuevosSegunda, pasadas } = await P.lector.leerCatalogo({ log: (n, t) => process.stdout.write(`\r  Catálogo de ${proveedor}: ${n}${t ? ' / ' + t : ''}   `) });
     console.log();
-    return { items, total, origen: `API de ${proveedor} (${paginas} páginas${total != null ? `, el total que anuncia la API es ${total}` : ''})` };
+    return { items, total, repetidos, nuevosSegunda, origen: `API de ${proveedor} (${pasadas} pasada${pasadas > 1 ? 's' : ''}, ${paginas} páginas${total != null ? `; la API anuncia ${total}` : ''}${repetidos ? `; ${repetidos} repetidos en la primera pasada, la segunda añadió ${nuevosSegunda}` : ''})` };
   }
   const xml = opt('xml');
   if (xml && typeof xml === 'string') return { items: P.lector.parseXml(fs.readFileSync(xml, 'utf8')), origen: path.basename(xml) };
@@ -271,12 +272,40 @@ function escribirResultado(res, prep) {
 
   const hoy = opt('hoy', new Date().toISOString().slice(0, 10));
   const escribir = !!opt('escribir');
+
+  // Bajas seguras (21 dic): antes de proponer quitar el proveedor, se mira cada evento por su ID.
+  const noQuitar = new Set();
+  if (P.lector.comprobarIds && catalogoCompleto && !opt('json')) {
+    const kId = `${supplier.prefijo}_event_id`, vistos = new Set(events.map(e => String(e.id)));
+    const ids = [...new Set(products.filter(pr => (pr.status === 'ACTIVE' || pr.status === 'DRAFT') && pr.suppliers[kId] && !vistos.has(pr.suppliers[kId])
+      && String(pr.suppliers.active || '').includes(supplier.id) && String(pr.matchKey || '').split('|')[0] >= hoy).map(pr => pr.suppliers[kId]))];
+    if (ids.length) {
+      process.stdout.write(`  Comprobando uno a uno ${ids.length} eventos que no salen en el listado… `);
+      const c = await P.lector.comprobarIds(ids, hoy);
+      console.log('hecho');
+      if (c.vivos.length) { events.push(...P.lector.toEvents(c.vivos)); avisos.push(`${c.vivos.length} de ${ids.length} posibles bajas siguen a la venta en ${supplier.name} (no salían en el listado): se mantienen`); }
+      c.dudosos.forEach(id => noQuitar.add(id));
+      if (c.dudosos.length) avisos.push(`${c.dudosos.length} posibles bajas no se han podido comprobar: no se quitan`);
+      if (c.muertos.length) avisos.push(`${c.muertos.length} bajas comprobadas una a una (el evento ya no existe o no está activo)`);
+    }
+  }
   // 21 dic: Ticombo solo en prueba hasta revisar el primer informe con Miquel (parte 2 del Bloque 5 final).
   if (escribir && proveedor === 'ticombo' && process.env.TICOMBO_ESCRIBIR !== 'si') throw new Error('Ticombo de momento solo funciona en modo prueba (falta revisar el primer informe)');
-  const rows = plan(events, { supplier, products, participants, today: hoy, catalogoCompleto, rechazadas, competiciones });
+  const rows = plan(events, { supplier, products, participants, today: hoy, catalogoCompleto, rechazadas, competiciones, noQuitar });
   const meta = { diagnostico: P.lector.muestra ? P.lector.diagnostico(items, events) : null, escribir, proveedor: supplier.name, origen: cat.origen, eventos: events.length, futbol: futbol.length, fichas: products.length, participantes: participants.length, cambio: fx.rate ? `${fx.rate} (${fx.fuente})` : fx.fuente, hoy, ventana: VENTANA_DIAS, avisos, generado: new Date().toISOString() };
   const { md } = escribirInforme(meta, rows);
   console.log(md);
+
+  // Pendientes para la pestaña 🧩 Pendientes del panel (competiciones que no trabajas y equipos que faltan).
+  // Se guardan en un campo de la tienda (no en las fichas), también en modo prueba.
+  if (P.competiciones) {
+    const pend = pendientes(rows, { proveedor: supplier.name, ejecucion: process.env.GITHUB_RUN_ID || 'local', fecha: meta.generado });
+    fs.writeFileSync(path.join(DIR, 'informe', 'pendientes.json'), JSON.stringify(pend, null, 1));
+    if (!opt('datos')) {
+      try { const n = await guardarPendientes(shopify.gql, supplier.handle, pend); console.log(`Pendientes guardados para el panel (${Math.round(n / 1024)} KB)`); }
+      catch (e) { console.log('::warning::No se pudieron guardar los pendientes para el panel: ' + e.message.slice(0, 300)); }
+    }
+  }
 
   if (escribir) {
     if (opt('datos')) throw new Error('--escribir no se puede usar con --datos (datos simulados)');
