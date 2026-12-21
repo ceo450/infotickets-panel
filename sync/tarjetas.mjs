@@ -34,7 +34,7 @@ const resumen = md => {
   console.log('\n===== RESUMEN =====\n' + md);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
 };
-const guardar = (nombre, datos) => { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, nombre), typeof datos === 'string' || Buffer.isBuffer(datos) ? datos : JSON.stringify(datos, null, 2)); };
+const guardar = (nombre, datos) => { fs.mkdirSync(path.dirname(path.join(OUT, nombre)), { recursive: true }); fs.writeFileSync(path.join(OUT, nombre), typeof datos === 'string' || Buffer.isBuffer(datos) ? datos : JSON.stringify(datos, null, 2)); };
 const csv = (cab, filas) => '\uFEFF' + [cab, ...filas].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
 
 const CAMPOS_PRODUCTO = `id handle title status
