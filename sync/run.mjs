@@ -318,6 +318,7 @@ function escribirResultado(res, prep) {
   }
 })().catch(e => {
   console.error('❌ ' + e.message);
+  if (process.env.GITHUB_ACTIONS) console.log(`::error title=Error en la sincronización::${String(e.stack || e.message).slice(0, 3000).replace(/%/g, '%25').replace(/\r?\n/g, '%0A')}`);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## ❌ Error en la sincronización\n\n${e.message}\n`);
   process.exit(1);
 });
