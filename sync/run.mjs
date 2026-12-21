@@ -139,10 +139,29 @@ function escribirInforme(meta, rows) {
     }
     if (rs.length > 60) md += `\n…y ${rs.length - 60} más (ver informe.csv)\n`;
   }
-  md += extras(meta, rows);
+  const ex = extras(meta, rows);
+  md += ex;
+  avisosGitHub(meta, c, rows, ex);
   fs.writeFileSync(path.join(out, 'resumen.md'), md);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
   return { md, c };
+}
+
+// Resumen corto como avisos (annotations) de la ejecución: se leen por la API de GitHub sin descargar
+// el informe (21 dic, para que Claude pueda revisar las pruebas desde su sesión). Máx. 10 por paso.
+function avisosGitHub(meta, c, rows, ex) {
+  if (!process.env.GITHUB_ACTIONS) return;
+  const ej = a => rows.filter(r => r.accion === a).slice(0, 12).map(r => `- ${r.evento?.name || r.ficha?.title} ${r.evento?.date || ''} → ${r.ficha?.title || r.propuesta?.title || ''} ${r.motivo ? '· ' + r.motivo : ''}`).join('\n');
+  let txt = `${meta.proveedor} · ${meta.escribir ? 'ESCRIBIR' : 'prueba'} · ${meta.eventos} eventos (${meta.futbol} fútbol) · ${meta.fichas} fichas\n`
+    + Object.entries(c).map(([a, n]) => `${a}: ${n}`).join(' · ') + '\n' + meta.avisos.map(a => '! ' + a).join('\n') + '\n';
+  for (const a of ['crear', 'enriquecer', 'actualizar', 'quitar', 'revisar', 'candidato']) if (c[a]) txt += `\n[${a}]\n${ej(a)}\n`;
+  txt += ex.replace(/<details>[\s\S]*$/, '');
+  if (meta.diagnostico) { const { ejemplo, campos, ...resto } = meta.diagnostico; txt += '\n[diagnóstico]\n' + JSON.stringify(resto) + '\n[campos]\n' + JSON.stringify(campos) + '\n[ejemplo]\n' + JSON.stringify(ejemplo); }
+  const trozos = []; let cur = '';
+  for (const l of txt.split('\n')) { if ((cur + l).length > 3800) { trozos.push(cur); cur = ''; } cur += l.slice(0, 3800) + '\n'; }
+  trozos.push(cur);
+  const esc = s => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  trozos.slice(0, 10).forEach((s, i) => console.log(`::notice title=Informe ${i + 1}/${Math.min(trozos.length, 10)}::${esc(s)}`));
 }
 
 // Tablas de apoyo para catálogos grandes (Ticombo): qué competiciones quedan fuera y qué equipos faltan.
