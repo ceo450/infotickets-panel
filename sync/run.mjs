@@ -155,6 +155,12 @@ function avisosGitHub(meta, c, rows, ex) {
   let txt = `${meta.proveedor} · ${meta.escribir ? 'ESCRIBIR' : 'prueba'} · ${meta.eventos} eventos (${meta.futbol} fútbol) · ${meta.fichas} fichas\n`
     + Object.entries(c).map(([a, n]) => `${a}: ${n}`).join(' · ') + '\n' + meta.avisos.map(a => '! ' + a).join('\n') + '\n';
   for (const a of ['crear', 'enriquecer', 'actualizar', 'quitar', 'revisar', 'candidato']) if (c[a]) txt += `\n[${a}]\n${ej(a)}\n`;
+  // Desglose: qué cambia en «actualizar» y por qué se va a «revisar»
+  const act = rows.filter(r => r.accion === 'actualizar'), cnt = {};
+  act.forEach(r => { const k = (r.cambios || []).map(x => x.campo.replace(/^[a-z]+_/, '')).sort().join('+'); cnt[k] = (cnt[k] || 0) + 1; });
+  const dif = {}; act.forEach(r => (r.cambios || []).filter(x => x.campo === 'fecha').forEach(x => { const d = Math.round((Date.parse(x.despues) - Date.parse(x.antes)) / 864e5); dif[d] = (dif[d] || 0) + 1; }));
+  const rev = {}; rows.filter(r => r.accion === 'revisar').forEach(r => { const k = String(r.motivo).replace(/"[^"]*"/g, '«…»').replace(/\(.*?\)/g, '').replace(/\d+/g, 'N').slice(0, 90); rev[k] = (rev[k] || 0) + 1; });
+  txt += `\n[actualizar: qué cambia] ${JSON.stringify(cnt)}\n[cambios de fecha: días de diferencia] ${JSON.stringify(dif)}\n[revisar: motivos] ${JSON.stringify(Object.entries(rev).sort((x, y) => y[1] - x[1]).slice(0, 15))}\n`;
   txt += ex.replace(/<details>[\s\S]*$/, '');
   if (meta.diagnostico) { const { ejemplo, campos, ...resto } = meta.diagnostico; txt += '\n[diagnóstico]\n' + JSON.stringify(resto) + '\n[campos]\n' + JSON.stringify(campos) + '\n[ejemplo]\n' + JSON.stringify(ejemplo); }
   const trozos = []; let cur = '';

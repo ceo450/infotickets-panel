@@ -84,6 +84,9 @@ function competicion(ev) {
 }
 
 const AFL = /\bafl\b|australian football|aussie rules/i;
+const NO_PARTIDO = /additional payment|payment for order|gift ?card|voucher/i;
+// Ticombo pone el 1 ene 2030 (a veces sin la marca tbdDate) cuando aún no hay fecha: es fecha por confirmar.
+export const FECHA_RELLENO = d => !!d && d >= '2029-12-31';
 
 // Enlace de afiliado igual que los de las fichas migradas; trackUrl (lib/match.mjs) añade /ar:SKU.
 export function enlace(ev) {
@@ -103,9 +106,9 @@ export function toEvents(items) {
     const esAfl = AFL.test(`${comp} ${ev.name}`);
     return {
       id: s(ev.eventId ?? ev.id), name: s(ev.name), home, away,
-      category: esAfl ? 'fútbol australiano (AFL)' : (sub === 'football' || sub === 'soccer' || !sub) ? 'football' : sub,
+      category: NO_PARTIDO.test(ev.name) ? 'no es un partido' : esAfl ? 'fútbol australiano (AFL)' : (sub === 'football' || sub === 'soccer' || !sub) ? 'football' : sub,
       comp, competicion: comp,
-      date: f.date, time: f.time, porConfirmar: f.tbdDate, horaPorConfirmar: f.tbdTime,
+      date: f.date, time: f.time, porConfirmar: f.tbdDate || FECHA_RELLENO(f.date), horaPorConfirmar: f.tbdTime,
       venue: nombre(ev.venue), city: primero(loc.city, ev.venue?.city, ev.city), country: primero(loc.country, loc.countryCode, ev.venue?.country, ev.country),
       price: null, priceOrig: null, currency: 'EUR', url: ev.safeUrlName ? enlace(ev) : '',
       sinSlug: !ev.safeUrlName,

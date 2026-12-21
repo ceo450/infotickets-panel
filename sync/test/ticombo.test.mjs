@@ -52,3 +52,10 @@ test('sin lista de competiciones (FTA) la regla no cambia: ningún equipo → re
   const r2 = plan(events, { supplier, products, participants, today: '2026-11-30' });
   assert.equal(r2.find(r => r.evento?.id === 't-swe').accion, 'revisar');
 });
+test('fecha de relleno (1 ene 2030) = por confirmar; pagos sueltos no son partidos', async () => {
+  const [a, b] = tc.toEvents([
+    { eventId: 'r1', name: 'KF Tirana vs Vora FK', subcategory: 'football', safeUrlName: 'x', performers: [{ name: 'KF Tirana' }, { name: 'Vora FK' }], date: { localStart: '2030-01-01T00:00:00.000' } },
+    { eventId: 'r2', name: 'Additional Payment for Order kA6Y', subcategory: 'football', safeUrlName: 'y', performers: [], date: { localStart: '2030-01-01T00:00:00.000' } },
+  ]);
+  assert.equal(a.porConfirmar, true); assert.equal(b.category, 'no es un partido');
+});
