@@ -11,6 +11,7 @@ name: Lanzamiento - normalizar datos
 #   tarea ciudad-colecciones  cada colección de ciudad (lista cerrada) incluye las fichas de su ciudad
 #   tarea nombres-web         propone y pone el «Nombre en la web» de cada equipo (nunca pisa uno ya puesto)
 #   tarea titulos             título limpio «Local vs Visitante» en las fichas con equipos (escribir solo tras publicar la copia del tema)
+#   tarea titulos-es         traducción española del título = título limpio (tras titulos; la plantilla pone «Entradas» delante)
 #   tarea reglas-titulo       simula los títulos limpios y quita las reglas por título donde las de equipo, competición o ciudad ya bastan
 #   tarea plantilla           pasa a la plantilla agregador las fichas con equipos y proveedor (escribir solo tras publicar la copia del tema)
 #   tarea colecciones  cada colección de equipo incluye también las fichas cuyo event.participants contiene ese equipo
@@ -25,7 +26,7 @@ on:
         description: 'Tarea'
         type: choice
         default: paises
-        options: [paises, colecciones, competiciones, competicion-fichas, competicion-colecciones, ciudades, ciudades-lista, ciudad-fichas, ciudad-colecciones, nombres-web, titulos, reglas-titulo, plantilla]
+        options: [paises, colecciones, competiciones, competicion-fichas, competicion-colecciones, ciudades, ciudades-lista, ciudad-fichas, ciudad-colecciones, nombres-web, titulos, titulos-es, reglas-titulo, plantilla]
       modo:
         description: 'Modo'
         type: choice

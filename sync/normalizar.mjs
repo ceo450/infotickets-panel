@@ -5,12 +5,14 @@
 //   node normalizar.mjs --tarea colecciones                prueba
 //   node normalizar.mjs --tarea colecciones --escribir     añade la regla de participantes a las colecciones de equipo
 //   node normalizar.mjs --tarea ciudades                   inventario de ciudades (solo prueba, no cambia nada)
+//   node normalizar.mjs --tarea titulos-es [--escribir]   traducción española del título = título limpio
 //   node normalizar.mjs --deshacer informe/deshacer.json   devuelve lo cambiado por una ejecución "escribir"
 //   --max N   tope de cambios (por defecto, sin tope)
 //
 // Deja en sync/informe/: informe.json, informe.csv, resumen.md y, si escribe, deshacer.json.
 
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gql, loadParticipants } from './lib/shopify.mjs';
@@ -581,6 +583,53 @@ async function titulos() {
   if (ko) process.exitCode = 1;
 }
 
+// ---------- Traducción española del título (tras «titulos») ----------
+// Shopify guarda una traducción al español de cada título; tras limpiar los títulos sigue mostrando la antigua
+// («Entradas Real Madrid CF vs FC Barcelona 🇪🇸»). En las fichas con equipos, la traducción pasa a ser el título limpio
+// (los nombres de equipo son iguales en los dos idiomas); la plantilla añade «Entradas» delante en español.
+async function titulosEs() {
+  const sc = await gql(`{ currentAppInstallation{ accessScopes{ handle } } }`);
+  const scopes = sc.currentAppInstallation.accessScopes.map(a => a.handle);
+  if (!scopes.includes('write_translations')) throw new Error(`A la app le falta el permiso write_translations (tiene: ${scopes.filter(x => /transl/.test(x)).join(', ') || 'ninguno de traducciones'})`);
+  const products = (await cargarFichasEquipos()).filter(p => p.participants.length);
+  const filas = [];
+  for (let i = 0; i < products.length; i += 50) {
+    const lote = products.slice(i, i + 50);
+    const d = await gql(`query($ids:[ID!]!){ translatableResourcesByIds(resourceIds:$ids, first:50){ nodes{ resourceId translatableContent{ key value digest } translations(locale:"es"){ key value } } } }`, { ids: lote.map(p => p.id) });
+    for (const n of d.translatableResourcesByIds.nodes) {
+      const c = n.translatableContent.find(x => x.key === 'title');
+      const t = n.translations.find(x => x.key === 'title');
+      if (!c) continue;
+      const digest = c.digest || crypto.createHash('sha256').update(c.value).digest('hex');
+      filas.push({ id: n.resourceId, title: c.value, digest, antes: t?.value ?? '', accion: t?.value === c.value ? 'ya bien' : 'cambiar' });
+    }
+  }
+  const n = a => filas.filter(f => f.accion === a).length;
+  guardar('informe.json', { tarea: 'titulos-es', escribir, filas });
+  guardar('informe.csv', csv(['Título (inglés)', 'Traducción española actual', 'Acción', 'ID'], filas.map(f => [f.title, f.antes, f.accion, f.id])));
+  let md = `## Traducción española del título (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nFichas con equipos: **${filas.length}** · a cambiar **${n('cambiar')}** · ya bien **${n('ya bien')}**\n\n`;
+  md += `### Ejemplos\n\n| Traducción actual | Nueva |\n|---|---|\n` + filas.filter(f => f.accion === 'cambiar').slice(0, 15).map(f => `| ${f.antes || '(sin traducción)'} | **${f.title}** |`).join('\n') + '\n\n';
+  if (!escribir) { resumen(md + '_Modo prueba: no se ha cambiado nada._\n'); return; }
+  const hacer = filas.filter(f => f.accion === 'cambiar').slice(0, max);
+  const deshacer = { tarea: 'titulos-es', fecha: new Date().toISOString(), fichas: [] };
+  let ok = 0, ko = 0;
+  for (let i = 0; i < hacer.length; i += 10) {
+    const lote = hacer.slice(i, i + 10);
+    const q = lote.map((f, k) => `m${k}: translationsRegister(resourceId:"${f.id}", translations:[{ key:"title", locale:"es", value:$t${k}, translatableContentDigest:"${f.digest}" }]){ userErrors{ message } }`).join('\n');
+    try {
+      const d = await gql(`mutation(${lote.map((_, k) => `$t${k}:String!`).join(', ')}){ ${q} }`, Object.fromEntries(lote.map((f, k) => [`t${k}`, f.title])));
+      lote.forEach((f, k) => {
+        if (d[`m${k}`].userErrors.length) { ko++; log(`❌ ${f.title}: ${d[`m${k}`].userErrors[0].message}`); return; }
+        ok++; deshacer.fichas.push({ id: f.id, digest: f.digest, antes: f.antes });
+      });
+    } catch (e) { ko += lote.length; log(`❌ lote: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+    if ((i / 10) % 20 === 0) log(`… ${ok} traducciones cambiadas`);
+  }
+  resumen(md + `### Resultado\n\n✅ ${ok} traducciones cambiadas · ❌ ${ko} con error\n\nPara deshacer: modo **deshacer** con el número de esta ejecución.\n`);
+  if (ko) process.exitCode = 1;
+}
+
 // ---------- Reglas por título de las colecciones (simulación antes de limpiar títulos) ----------
 async function reglasTitulo() {
   // 1) fichas con lo que hace falta para evaluar reglas y su título limpio
@@ -755,6 +804,18 @@ async function deshacer(archivo) {
         ok++;
       } catch (e) { ko++; log(`❌ ${c.name}: ${e.message}`); }
     }
+  } else if (d.tarea === 'titulos-es') {
+    for (let i = 0; i < d.fichas.length; i += 10) {
+      const lote = d.fichas.slice(i, i + 10);
+      const q = lote.map((f, k) => f.antes
+        ? `m${k}: translationsRegister(resourceId:"${f.id}", translations:[{ key:"title", locale:"es", value:$t${k}, translatableContentDigest:"${f.digest}" }]){ userErrors{ message } }`
+        : `m${k}: translationsRemove(resourceId:"${f.id}", translationKeys:["title"], locales:["es"]){ userErrors{ message } }`).join('\n');
+      const usados = lote.map((f, k) => [f, k]).filter(([f]) => f.antes);
+      try {
+        const r = await gql(`mutation${usados.length ? '(' + usados.map(([, k]) => `$t${k}:String!`).join(', ') + ')' : ''}{ ${q} }`, Object.fromEntries(usados.map(([f, k]) => [`t${k}`, f.antes])));
+        lote.forEach((f, k) => { if (r[`m${k}`].userErrors.length) ko++; else ok++; });
+      } catch (e) { ko += lote.length; log(`❌ ${e.message}`); }
+    }
   } else if (d.tarea === 'titulos') {
     for (let i = 0; i < d.fichas.length; i += 10) {
       const lote = d.fichas.slice(i, i + 10);
@@ -836,6 +897,7 @@ try {
   else if (tarea === 'reglas-titulo') await reglasTitulo();
   else if (tarea === 'plantilla') await plantilla();
   else if (tarea === 'titulos') await titulos();
+  else if (tarea === 'titulos-es') await titulosEs();
   else if (tarea === 'ciudades-lista') await ciudadesLista();
   else if (tarea === 'ciudad-fichas') await ciudadFichas();
   else if (tarea === 'ciudad-colecciones') await ciudadColecciones();
