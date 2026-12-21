@@ -1524,6 +1524,11 @@ const PE_KEY = 'pendientes_ticombo';
 function peLog(l) { const el = document.getElementById('pe-log'); el.textContent += l + '\n'; el.scrollTop = el.scrollHeight; }
 function peSlug(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
 function peNorm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim(); }
+// En la lista de competiciones GB se escribe por nación (EFL Championship (England)).
+function pePaisComp(code, nombre) {
+  if (code === 'GB') { const n = String(nombre).toLowerCase(); return /scott|scotland|spfl/.test(n) ? 'Scotland' : /welsh|cymru|wales/.test(n) ? 'Wales' : /nifl|northern ireland|irish league/.test(n) ? 'Northern Ireland' : 'England'; }
+  return pePais(code);
+}
 function pePais(code) { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || code; } catch (e) { return code || ''; } }
 function peHechosKey() { return 'pe-hechos-' + (peData?.ejecucion || ''); }
 function peMarcar(tipo, nombre, txt) { peHechos[tipo + '|' + nombre] = txt; try { localStorage.setItem(peHechosKey(), JSON.stringify(peHechos)); } catch (e) {} }
@@ -1579,7 +1584,7 @@ function peRenderComps() {
   document.getElementById('pe-comps').innerHTML = !rows.length ? '<div class="tip">Ninguna.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th>Competición (proveedor)</th><th>Partidos</th><th>País</th><th>Ejemplos</th><th>Nombre en la lista</th><th>Tipo</th><th></th></tr></thead><tbody>${
     rows.map(c => {
       const i = c.i, hecho = hechoDe(c), enEspera = !hecho && peEspera.has(c.nombre);
-      const nombre = `${c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePais(c.pais)})` : ''}`;
+      const nombre = `${c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePaisComp(c.pais, c.nombre)})` : ''}`;
       return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td><b>${mgEsc(c.nombre)}</b>${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td>${c.partidos}</td><td>${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
         <td>${hecho ? '' : `<input id="pe-cn-${i}" value="${mgEsc(nombre)}" style="min-width:220px">`}</td>
         <td>${hecho ? '' : `<select id="pe-ct-${i}">${['Liga', 'Copa', 'Internacional'].map(x => `<option${x === c.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select>`}</td>
