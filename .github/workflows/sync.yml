@@ -68,7 +68,6 @@ jobs:
         run: node sondeo_ticombo.mjs
         env:
           TICOMBO_API_KEY: ${{ secrets.TICOMBO_API_KEY }}
-          TICOMBO_ESCRIBIR: si   # 21 dic: escritura de Ticombo activada con OK de Miquel (empezar con tope bajo)
 
       - name: Traer el archivo para deshacer
         if: inputs.modo == 'deshacer'
@@ -91,6 +90,7 @@ jobs:
           IMPACT_AUTH_TOKEN: ${{ secrets.IMPACT_AUTH_TOKEN }}
           IMPACT_CATALOGS: ${{ vars.IMPACT_CATALOGS }}
           TICOMBO_API_KEY: ${{ secrets.TICOMBO_API_KEY }}
+          TICOMBO_ESCRIBIR: si   # 21 dic: escritura de Ticombo activada con OK de Miquel (empezar con tope bajo)
           MAX_CAMBIOS: ${{ inputs.max_cambios }}
 
       - name: Guardar el informe
