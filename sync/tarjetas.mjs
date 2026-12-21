@@ -9,7 +9,8 @@
 // Qué fichas: activas y en borrador con equipos (event.participants). Una ficha se (re)genera cuando la
 // huella de lo que sale en la tarjeta (event.tarjeta) no coincide: así se crean las de las fichas nuevas
 // y se rehacen si cambian la fecha, la hora, los equipos, sus colores, el estadio o la competición.
-// Las tarjetas viejas no se borran: se quitan de la ficha (siguen en Archivos), para poder deshacer.
+// Las tarjetas viejas de la ficha se borran al poner las nuevas (se reconocen por «-entrada-» en el nombre del archivo).
+// Deshacer quita las tarjetas nuevas; si la ficha tenía una anterior, no vuelve (se rehace con «escribir»).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -86,7 +87,7 @@ async function permisos() {
 // ---------- subir ----------
 async function subirArchivo(buffer, filename) {
   const d = await gql(`mutation($i:[StagedUploadInput!]!){ stagedUploadsCreate(input:$i){ stagedTargets{ url resourceUrl parameters{ name value } } userErrors{ message } } }`,
-    { i: [{ resource: 'IMAGE', filename, mimeType: 'image/jpeg', httpMethod: 'POST', fileSize: String(buffer.length) }] });
+    { i: [{ resource: 'PRODUCT_IMAGE', filename, mimeType: 'image/jpeg', httpMethod: 'POST', fileSize: String(buffer.length) }] });
   const e = d.stagedUploadsCreate.userErrors; if (e.length) throw new Error(e.map(x => x.message).join('; '));
   const t = d.stagedUploadsCreate.stagedTargets[0];
   const form = new FormData();
@@ -114,8 +115,8 @@ async function ponerTarjetas(f, d, imgs) {
   const nuevosIds = { cuadrada: id('cuadrada'), horizontal: id('horizontal') };
   if (!nuevosIds.cuadrada || !nuevosIds.horizontal) throw new Error('Shopify no ha devuelto las imágenes nuevas');
   if (viejas.length) {
-    const q = await gql(`mutation($f:[FileUpdateInput!]!){ fileUpdate(files:$f){ userErrors{ message } } }`, { f: viejas.map(v => ({ id: v, referencesToRemove: [f.id] })) });
-    if (q.fileUpdate.userErrors.length) log(`⚠️ ${f.handle}: no se han podido quitar las tarjetas viejas: ${q.fileUpdate.userErrors.map(x => x.message).join('; ')}`);
+    const q = await gql(`mutation($p:ID!, $m:[ID!]!){ productDeleteMedia(productId:$p, mediaIds:$m){ mediaUserErrors{ message } } }`, { p: f.id, m: viejas });
+    if (q.productDeleteMedia.mediaUserErrors.length) log(`⚠️ ${f.handle}: no se han podido quitar las tarjetas viejas: ${q.productDeleteMedia.mediaUserErrors.map(x => x.message).join('; ')}`);
   }
   const o = await gql(`mutation($id:ID!, $m:[MoveInput!]!){ productReorderMedia(id:$id, moves:$m){ mediaUserErrors{ message } } }`,
     { id: f.id, m: [{ id: nuevosIds.cuadrada, newPosition: '0' }, { id: nuevosIds.horizontal, newPosition: '1' }] });
@@ -151,8 +152,7 @@ async function tarjetas() {
   md += `Fichas con equipos: **${fichas.length}** · crear **${n('crear')}** · regenerar **${n('regenerar')}** · al día **${n('al día')}** · falta fecha o equipos **${n('falta dato')}**`;
   md += escribir ? ` · en esta ejecución **${hacer.length}**\n\n` : '\n\n';
   if (scopes) {
-    const faltan = ['write_products', 'write_files'].filter(s => !scopes.includes(s));
-    md += faltan.length ? `⚠️ **A la app del panel le faltan permisos: ${faltan.join(', ')}** (sin ellos no se pueden subir las tarjetas)\n\n` : `Permisos de la app: OK (write_products y write_files)\n\n`;
+    md += scopes.includes('write_products') ? `Permisos de la app: OK (write_products)\n\n` : `⚠️ **A la app del panel le falta el permiso write_products**\n\n`;
   }
   md += `### Equipos sin color (bolita gris): ${sinColorLista.length}\n\n` + (sinColorLista.length ? '| Equipo | Fichas |\n|---|---|\n' + sinColorLista.slice(0, 60).map(([k, v]) => `| ${k} | ${v} |`).join('\n') + (sinColorLista.length > 60 ? `\n| … y ${sinColorLista.length - 60} más (ver informe.csv) | |` : '') + '\n\n' : 'Ninguno.\n\n');
   md += `### Fichas sin estadio: ${sinEstadio.length}\n\n` + sinEstadio.slice(0, 20).map(x => `- ${x.f.title} (${x.f.handle})`).join('\n') + '\n\n';
@@ -200,7 +200,6 @@ async function deshacer(archivo) {
     try {
       // quitar las tarjetas nuevas de la ficha y borrarlas; devolver las viejas
       await gql(`mutation($p:ID!, $m:[ID!]!){ productDeleteMedia(productId:$p, mediaIds:$m){ mediaUserErrors{ message } } }`, { p: f.id, m: f.nuevas });
-      if (f.quitadas.length) await gql(`mutation($f:[FileUpdateInput!]!){ fileUpdate(files:$f){ userErrors{ message } } }`, { f: f.quitadas.map(v => ({ id: v, referencesToAdd: [f.id] })) });
       if (f.hashAntes) await gql(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ message } } }`, { m: [{ ownerId: f.id, namespace: 'event', key: 'tarjeta', type: 'single_line_text_field', value: f.hashAntes }] });
       else await gql(`mutation($m:[MetafieldIdentifierInput!]!){ metafieldsDelete(metafields:$m){ userErrors{ message } } }`, { m: [{ ownerId: f.id, namespace: 'event', key: 'tarjeta' }] });
       ok++;
