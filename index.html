@@ -247,16 +247,17 @@
       <span id="pe-estado" style="font-size:13px;color:#6e6e73"></span>
     </div>
     <datalist id="pe-parts"></datalist>
-    <h3 style="font-size:15px;margin:18px 0 8px">🏆 Competiciones que no trabajas <span id="pe-nc" style="color:#6e6e73;font-weight:400"></span></h3>
-    <div id="pe-comps"></div>
-    <h3 style="font-size:15px;margin:22px 0 8px">👥 Equipos que faltan <span id="pe-ne" style="color:#6e6e73;font-weight:400"></span></h3>
+    <h3 style="font-size:15px;margin:18px 0 8px">👥 Equipos que faltan <span id="pe-ne" style="color:#6e6e73;font-weight:400"></span></h3>
     <div style="margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <select id="pe-fcomp" onchange="peRenderEquipos()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
       <input id="pe-filtro" placeholder="Filtrar por nombre…" oninput="peRenderEquipos()" style="min-width:220px">
       <button class="btn-primary" id="pe-masivo" onclick="peCrearMasivo()" disabled>➕ Crear seleccionados (0)</button>
     </div>
-    <div class="tip" style="margin-bottom:8px">Para crear muchos a la vez: elige la competición, marca la casilla de la cabecera (selecciona los que se ven, salvo los marcados en amarillo como <b>posible duplicado</b>), revisa nombres y códigos y pulsa <b>Crear seleccionados</b>. Los amarillos ya traen propuesto el equipo parecido en «Es alias de…»: si es él, pulsa ✔.</div>
+    <div class="tip" style="margin-bottom:8px">Para crear muchos a la vez: elige la competición, marca la casilla de la cabecera (selecciona los que se ven, salvo los marcados en amarillo como <b>posible duplicado</b>), revisa nombres y códigos y pulsa <b>Crear seleccionados</b>. Los amarillos ya traen propuesto el equipo parecido en «Es alias de…»: si es él, pulsa ✔.<br>
+    <b>📁 Colección</b>: si está marcada, al crear el equipo se crea también su colección («Nombre Tickets», con la regla de equipo, casa y fuera) y se enlaza al equipo. Sin colección, sus partidos solo se crean si el rival tiene colección. La foto y el texto de la colección se ponen después en Shopify.</div>
     <div id="pe-equipos"></div>
+    <h3 style="font-size:15px;margin:26px 0 8px">🏆 Competiciones que no trabajas <span id="pe-nc" style="color:#6e6e73;font-weight:400"></span></h3>
+    <div id="pe-comps"></div>
     <div id="pe-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:200px;overflow:auto;white-space:pre-wrap"></div>
   </div>
 </div>
@@ -1396,6 +1397,7 @@ async function mgDupUndo() {
 // ══ APROBAR FICHAS NUEVAS (Bloque 5, paso 5) ═══════════════════════════════════
 // Las crea la sincronización en borrador con la etiqueta pendiente-aprobacion.
 let apRows = [];
+const AP_PROV = { ticombo: 'Ticombo', fta: 'FTA Tickets' }; // nombre visible de cada proveedor por su prefijo
 const AP_TAG = 'pendiente-aprobacion', AP_RECHAZADA = 'rechazada';
 function apLog(line) { const el = document.getElementById('ap-log'); el.textContent += line + '\n'; el.scrollTop = el.scrollHeight; }
 function apNum(gid) { return String(gid).match(/(\d+)$/)[1]; }
@@ -1417,7 +1419,8 @@ async function apLoad() {
         const sup = Object.fromEntries(n.sup.nodes.map(m => [m.key, m.value]));
         const precios = Object.entries(sup).filter(([k]) => k.endsWith('_price_from')).map(([k, v]) => { try { const x = JSON.parse(v); return `${k.replace('_price_from','')}: ${Number(x.amount).toFixed(0)} €`; } catch (e) { return ''; } }).filter(Boolean);
         out.push({ id: n.id, title: n.title, handle: n.handle, tags: n.tags, sku: n.variants.nodes[0]?.sku || '', fecha: (n.dt?.value || '').slice(0, 16).replace('T', ' '),
-          horaPorConfirmar: n.tags.includes('hora-por-confirmar'), url: n.url?.value || '', preview: n.onlineStorePreviewUrl, precios: precios.join(' · '),
+          horaPorConfirmar: n.tags.includes('hora-por-confirmar'), url: n.url?.value || '',
+          proveedores: Object.entries(sup).filter(([k, v]) => k.endsWith('_url') && v && !k.startsWith('viagogo')).map(([k, v]) => ({ nombre: AP_PROV[k.replace(/_url$/, '')] || k.replace(/_url$/, ''), url: v })), preview: n.onlineStorePreviewUrl, precios: precios.join(' · '),
           colecciones: n.collections.nodes.map(c => c.title).filter(t => !/do not delete/i.test(t)).join(', '),
           comp: n.comp?.reference ? { id: n.comp.reference.id, name: n.comp.reference.displayName } : null });
       });
@@ -1503,7 +1506,7 @@ function apRender() {
       <td style="font-size:12px">${r.comp ? mgEsc(r.comp.name) : `<select id="ap-comp-${i}" style="font-size:12px;max-width:190px"><option value="">— Elige —</option>${(apComps || []).map(c => `<option value="${mgEsc(c.id)}">${mgEsc(c.name)}</option>`).join('')}</select> <button class="btn-secondary" style="padding:4px 10px;font-size:12px" onclick="apSetComp(${i})">✔</button><br><span style="color:#b45309">sin competición: elígela para poder aprobar</span>`}</td>
       <td style="font-size:12px;white-space:normal;max-width:260px">${mgEsc(r.colecciones) || '<span style="color:#b45309">ninguna</span>'}</td>
       <td><input list="ap-cols" id="ap-col-${i}" placeholder="Escribe: Liga, Copa…" style="width:190px;font-size:12px"> <button class="btn-secondary" style="padding:4px 10px;font-size:12px" onclick="apAddCol(${i})">＋</button></td>
-      <td style="font-size:12px"><a href="https://admin.shopify.com/store/${mgEsc(store)}/products/${apNum(r.id)}" target="_blank">Admin</a>${r.preview ? ` · <a href="${mgEsc(r.preview)}" target="_blank">Vista previa</a>` : ''}${r.url ? ` · <a href="${mgEsc(r.url)}" target="_blank">Proveedor</a>` : ''}</td></tr>`).join('') + '</tbody></table></div>';
+      <td style="font-size:12px"><a href="https://admin.shopify.com/store/${mgEsc(store)}/products/${apNum(r.id)}" target="_blank">Admin</a>${r.preview ? ` · <a href="${mgEsc(r.preview)}" target="_blank">Vista previa</a>` : ''}${(r.proveedores || []).length ? '<br>' + r.proveedores.map(x => `<a href="${mgEsc(x.url)}" target="_blank">${mgEsc(x.nombre)} ↗</a>`).join(' · ') : (r.url ? ` · <a href="${mgEsc(r.url)}" target="_blank">Proveedor</a>` : '')}</td></tr>`).join('') + '</tbody></table></div>';
   apButtons();
 }
 function apButtons() {
@@ -1710,7 +1713,7 @@ function peRenderEquipos() {
   document.getElementById('pe-ne').textContent = `(${all.filter(q => !peHechoEq(q)).length} por decidir)`;
   const vis = rows.slice(0, 300), pendVis = vis.filter(({ q }) => !peHechoEq(q));
   const todos = pendVis.length && pendVis.every(({ i }) => peSel.has(i));
-  document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1"><input type="checkbox" ${todos ? 'checked' : ''} onchange="peSelTodos(this.checked)" title="Seleccionar todos los que se ven (salvo posibles duplicados)"> Nombre (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">Competición</th><th>Ejemplos</th><th>Es alias de…</th><th>…o crear: nombre · código · sexo · país</th></tr></thead><tbody>${
+  document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1"><input type="checkbox" ${todos ? 'checked' : ''} onchange="peSelTodos(this.checked)" title="Seleccionar todos los que se ven (salvo posibles duplicados)"> Nombre (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">Competición</th><th>Ejemplos</th><th>Es alias de…</th><th>…o crear: nombre · código · sexo · país · 📁</th></tr></thead><tbody>${
     vis.map(({ q, i }) => {
       const hecho = peHechoEq(q);
       if (hecho) return `<tr style="opacity:.5"><td class="fx fx1"><b>${mgEsc(q.nombre)}</b></td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td></td><td colspan="2">✔ ${mgEsc(hecho)}</td></tr>`;
@@ -1719,7 +1722,9 @@ function peRenderEquipos() {
         <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" placeholder="Escribe el equipo…" value="${par ? mgEsc(`${par.name} — ${par.codigo}`) : ''}" style="width:190px"> <button class="btn-secondary btn-sm" onclick="peAlias(${i})">✔</button></td>
         <td style="white-space:nowrap"><input id="pe-en-${i}" value="${mgEsc(peLimpio(q.nombre))}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(q.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
           <select id="pe-es-${i}"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>
-          <input id="pe-ep-${i}" value="${mgEsc(q.pais)}" style="width:38px" maxlength="2"> <button class="btn-primary btn-sm" onclick="peCrear(${i})">➕ Crear</button></td></tr>`;
+          <input id="pe-ep-${i}" value="${mgEsc(q.pais)}" style="width:38px" maxlength="2">
+          <label title="Crear también su colección" style="font-size:12px"><input type="checkbox" id="pe-ecol-${i}" checked> 📁</label>
+          <button class="btn-primary btn-sm" onclick="peCrear(${i})">➕ Crear</button></td></tr>`;
     }).join('')}</tbody></table></div>${rows.length > 300 ? `<div class="tip">Se muestran 300 de ${rows.length}: usa el filtro.</div>` : ''}`;
   peFijar('pe-equipos'); peBotonMasivo();
 }
@@ -1741,7 +1746,7 @@ async function peCrearMasivo() {
   const ids = [...peSel].filter(i => !peHechoEq(peData.equipos[i]));
   if (!ids.length) return;
   if (!confirm(`Se van a crear ${ids.length} equipos en Shopify con el nombre y el código de cada fila. ¿Seguir?`)) return;
-  const datos = ids.map(i => ({ i, name: document.getElementById('pe-en-' + i)?.value, codigo: document.getElementById('pe-ec-' + i)?.value, sexo: document.getElementById('pe-es-' + i)?.value, pais: document.getElementById('pe-ep-' + i)?.value }));
+  const datos = ids.map(i => ({ i, name: document.getElementById('pe-en-' + i)?.value, codigo: document.getElementById('pe-ec-' + i)?.value, sexo: document.getElementById('pe-es-' + i)?.value, pais: document.getElementById('pe-ep-' + i)?.value, col: document.getElementById('pe-ecol-' + i)?.checked }));
   const b = document.getElementById('pe-masivo'); b.disabled = true;
   let ok = 0, ko = 0;
   for (const d of datos) {
@@ -1765,10 +1770,41 @@ async function peAlias(i) {
     peLog(`✔ «${q.nombre}» guardado como alias de ${p.name} (${p.codigo})`); peRenderEquipos();
   } catch (e) { peLog('❌ ' + q.nombre + ': ' + e.message); }
 }
+// Colección de equipo (22 dic): «Nombre Tickets», regla Participantes incluye el equipo (casa y fuera),
+// enlazada en el campo Colección del equipo y publicada en la tienda online si la app tiene permiso.
+let peDefPart = null, pePubOnline;
+async function peCrearColeccion(participantId, nombre) {
+  if (!peDefPart) {
+    const d = await mgGQL(`{ metafieldDefinitions(first:1, ownerType:PRODUCT, namespace:"event", key:"participants"){ nodes{ id } } }`);
+    peDefPart = d.metafieldDefinitions.nodes[0]?.id; if (!peDefPart) throw new Error('no existe el campo event.participants');
+  }
+  const title = `${nombre} Tickets`;
+  const c = await mgGQL(`mutation($c: CollectionCreateInput!){ collectionCreate(collection:$c){ collection{ id handle } userErrors{ field message } } }`, { c: {
+    title, handle: peSlug(title), sortOrder: 'CREATED_DESC',
+    seo: { title: `${title} | infotickets.com`, description: `${nombre} tickets: home and away matches, with official and marketplace sellers compared at infotickets.com.` },
+    sources: [{ source: { title: 'Participantes', targetType: 'PRODUCTS', inclusion: { matchType: 'ANY', conditions: [{ metafieldMetaobjectList: { definitionId: peDefPart, matchType: 'ANY', relation: 'INCLUDES', values: [participantId] } }] } } }] } });
+  const err = c.collectionCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
+  const col = c.collectionCreate.collection;
+  const u = await mgGQL(`mutation($id:ID!, $m: MetaobjectUpdateInput!){ metaobjectUpdate(id:$id, metaobject:$m){ userErrors{ message } } }`, { id: participantId, m: { fields: [{ key: 'coleccion', value: col.id }] } });
+  if (u.metaobjectUpdate.userErrors.length) throw new Error('colección creada pero no enlazada: ' + u.metaobjectUpdate.userErrors[0].message);
+  // Publicar en la tienda online (necesita permiso de publicaciones; si no lo hay, se avisa)
+  let pub = '';
+  try {
+    if (pePubOnline === undefined) {
+      const p = await mgGQL(`{ publications(first:20){ nodes{ id catalog{ title } } } }`);
+      pePubOnline = (p.publications.nodes.find(n => /online store|tienda online/i.test(n.catalog?.title || '')) || {}).id || null;
+    }
+    if (!pePubOnline) throw new Error('no encuentro la tienda online');
+    const r = await mgGQL(`mutation($id:ID!, $p:[PublicationInput!]!){ publishablePublish(id:$id, input:$p){ userErrors{ message } } }`, { id: col.id, p: [{ publicationId: pePubOnline }] });
+    if (r.publishablePublish.userErrors.length) throw new Error(r.publishablePublish.userErrors[0].message);
+  } catch (e) { pePubOnline = pePubOnline || null; pub = ' (sin publicar: publícala en Shopify)'; }
+  return `colección /collections/${col.handle}${pub}`;
+}
 async function peCrear(i, dato) {
   const q = peData.equipos[i], masivo = !!dato;
   const v = k => (dato ? dato[k] : document.getElementById({ name: 'pe-en-', codigo: 'pe-ec-', sexo: 'pe-es-', pais: 'pe-ep-' }[k] + i).value) || '';
   const name = v('name').trim(), sexo = v('sexo'), pais = v('pais').trim().toUpperCase();
+  const conColeccion = dato ? !!dato.col : !!document.getElementById('pe-ecol-' + i)?.checked;
   let codigo = v('codigo').trim().toUpperCase();
   if (!name) { peLog(`⚠️ ${q.nombre}: falta el nombre`); return false; }
   if (!/^[A-Z]{3}[MF][ABC][A-Z]{2}\d$/.test(codigo)) { peLog(`⚠️ ${q.nombre}: el código debe tener 8 caracteres (3 letras + M/F + A/B/C + país + número), p. ej. WERMADE1`); return false; }
@@ -1784,9 +1820,15 @@ async function peCrear(i, dato) {
     if (codigo[4] !== 'A') fields.push({ key: 'filial', value: codigo[4] });
     const d = await mgGQL(`mutation($m: MetaobjectCreateInput!){ metaobjectCreate(metaobject:$m){ metaobject{ id } userErrors{ field message } } }`, { m: { type: 'participant', handle: codigo.toLowerCase(), fields } });
     const err = d.metaobjectCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
-    peParts.push({ id: d.metaobjectCreate.metaobject.id, name, codigo, alias: [q.nombre], pais });
-    peMarcar('e', q.nombre, `creado ${name} (${codigo})`);
-    peLog(`➕ ${name} creado con el código ${codigo} (alias «${q.nombre}»)`);
+    const pid = d.metaobjectCreate.metaobject.id;
+    peParts.push({ id: pid, name, codigo, alias: [q.nombre], pais });
+    let txtCol = '';
+    if (conColeccion) {
+      try { txtCol = ' + ' + await peCrearColeccion(pid, name); }
+      catch (e) { txtCol = ' (sin colección: ' + e.message + ')'; }
+    }
+    peMarcar('e', q.nombre, `creado ${name} (${codigo})${txtCol}`);
+    peLog(`➕ ${name} creado con el código ${codigo} (alias «${q.nombre}»)${txtCol}`);
     if (!masivo) peRenderEquipos();
     return true;
   } catch (e) { peLog('❌ ' + q.nombre + ': ' + e.message); return false; }
