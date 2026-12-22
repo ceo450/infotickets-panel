@@ -282,6 +282,7 @@
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <select id="ap-fcomp" onchange="apRender()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
       <input id="ap-fequipo" placeholder="Filtrar por equipo…" oninput="apRender()" style="min-width:220px">
+      <select id="ap-fentradas" onchange="apRender()"><option value="">Entradas: todos</option><option value="con">Con entradas</option><option value="sin">⚠️ Sin entradas</option><option value="norev">Sin revisar</option></select>
       <span style="font-size:12px;color:#6e6e73">«Seleccionar todos» marca solo los que se ven con el filtro.</span>
     </div>
     <div id="ap-progress" style="margin-top:14px;font-size:13px"></div>
@@ -1420,6 +1421,7 @@ async function apLoad() {
         const precios = Object.entries(sup).filter(([k]) => k.endsWith('_price_from')).map(([k, v]) => { try { const x = JSON.parse(v); return `${k.replace('_price_from','')}: ${Number(x.amount).toFixed(0)} €`; } catch (e) { return ''; } }).filter(Boolean);
         out.push({ id: n.id, title: n.title, handle: n.handle, tags: n.tags, sku: n.variants.nodes[0]?.sku || '', fecha: (n.dt?.value || '').slice(0, 16).replace('T', ' '),
           horaPorConfirmar: n.tags.includes('hora-por-confirmar'), url: n.url?.value || '',
+          estados: Object.entries(sup).filter(([k]) => k.endsWith('_estado')).map(([k, v]) => ({ nombre: AP_PROV[k.replace(/_estado$/, '')] || k.replace(/_estado$/, ''), estado: v })),
           proveedores: Object.entries(sup).filter(([k, v]) => k.endsWith('_url') && v && !k.startsWith('viagogo')).map(([k, v]) => ({ nombre: AP_PROV[k.replace(/_url$/, '')] || k.replace(/_url$/, ''), url: v })), preview: n.onlineStorePreviewUrl, precios: precios.join(' · '),
           colecciones: n.collections.nodes.map(c => c.title).filter(t => !/do not delete/i.test(t)).join(', '),
           comp: n.comp?.reference ? { id: n.comp.reference.id, name: n.comp.reference.displayName } : null });
@@ -1481,10 +1483,19 @@ async function apAddCol(i) {
   } catch (e) { apLog(`❌ ${r.title}: ${e.message}`); }
 }
 const AP_SIN = '__sin__';
+// Entradas (22 dic): la sincronización lee cada noche la página del proveedor (precio desde y si está agotado).
+function apSinEntradas(r) { return (r.estados || []).length && !r.precios && r.estados.every(e => e.estado !== 'disponible'); }
+function apEntradas(r) {
+  const ag = (r.estados || []).filter(e => e.estado === 'agotado' || e.estado === 'no existe');
+  return [r.precios ? mgEsc(r.precios) : '', ...ag.map(e => `<span style="color:#b45309">⚠️ ${mgEsc(e.nombre)}: sin entradas</span>`)].filter(Boolean).join('<br>')
+    || ((r.estados || []).length ? '—' : '<span style="color:#6e6e73">sin revisar</span>');
+}
 function apCompDe(r) { return r.comp ? r.comp.name : AP_SIN; }
 function apFiltradas() {
   const c = document.getElementById('ap-fcomp')?.value || '', f = peNorm(document.getElementById('ap-fequipo')?.value || '');
-  return apRows.map((r, i) => ({ r, i })).filter(({ r }) => (!c || apCompDe(r) === c) && (!f || peNorm(r.title).includes(f)));
+  const en = document.getElementById('ap-fentradas')?.value || '';
+  return apRows.map((r, i) => ({ r, i })).filter(({ r }) => (!c || apCompDe(r) === c) && (!f || peNorm(r.title).includes(f))
+    && (!en || (en === 'con' ? !!r.precios : en === 'sin' ? apSinEntradas(r) : !(r.estados || []).length)));
 }
 function apRellenarComps() {
   const sel = document.getElementById('ap-fcomp'); if (!sel) return;
@@ -1498,11 +1509,11 @@ function apRender() {
   const vis = apFiltradas();
   const store = cleanField('shop-store').replace('.myshopify.com', '');
   document.getElementById('ap-table').innerHTML = !apRows.length ? '' :
-    `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx ax1"><input type="checkbox" id="ap-chk-all" title="Seleccionar todos" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th class="fx ax2">Evento</th><th>Fecha</th><th>Precio desde</th><th>Competición</th><th>Colecciones</th><th>Añadir a colección</th><th>Ver</th></tr></thead><tbody>` +
+    `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx ax1"><input type="checkbox" id="ap-chk-all" title="Seleccionar todos" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th class="fx ax2">Evento</th><th>Fecha</th><th>Entradas · precio desde</th><th>Competición</th><th>Colecciones</th><th>Añadir a colección</th><th>Ver</th></tr></thead><tbody>` +
     vis.map(({ r, i }) => `<tr><td class="fx ax1"><input type="checkbox" class="ap-chk" data-i="${i}" onchange="apButtons()"></td>
       <td class="fx ax2"><b>${mgEsc(r.title)}</b><br><span style="font-size:11px;color:#6e6e73">${mgEsc(r.sku)}</span></td>
       <td>${mgEsc(r.fecha)}${r.horaPorConfirmar ? '<br><span style="font-size:11px;color:#b45309">hora por confirmar</span>' : ''}</td>
-      <td>${mgEsc(r.precios) || '—'}</td>
+      <td style="font-size:12px">${apEntradas(r)}</td>
       <td style="font-size:12px">${r.comp ? mgEsc(r.comp.name) : `<select id="ap-comp-${i}" style="font-size:12px;max-width:190px"><option value="">— Elige —</option>${(apComps || []).map(c => `<option value="${mgEsc(c.id)}">${mgEsc(c.name)}</option>`).join('')}</select> <button class="btn-secondary" style="padding:4px 10px;font-size:12px" onclick="apSetComp(${i})">✔</button><br><span style="color:#b45309">sin competición: elígela para poder aprobar</span>`}</td>
       <td style="font-size:12px;white-space:normal;max-width:260px">${mgEsc(r.colecciones) || '<span style="color:#b45309">ninguna</span>'}</td>
       <td><input list="ap-cols" id="ap-col-${i}" placeholder="Escribe: Liga, Copa…" style="width:190px;font-size:12px"> <button class="btn-secondary" style="padding:4px 10px;font-size:12px" onclick="apAddCol(${i})">＋</button></td>
