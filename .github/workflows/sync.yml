@@ -81,6 +81,7 @@ jobs:
         run: node precios.mjs ${{ inputs.modo == 'escribir' && '--escribir' || '' }} --max "$MAX_CAMBIOS"
         env:
           MAX_CAMBIOS: ${{ inputs.max_cambios }}
+          PRECIOS_PROBAR: ${{ inputs.ejecucion != '' && inputs.ejecucion || '' }}
 
       - name: Traer el archivo para deshacer
         if: inputs.modo == 'deshacer' && inputs.proveedor != 'ticombo-precios'

@@ -32,6 +32,13 @@ async function cargar(q) {
 const esc = s => String(s).replace(/%/g, '%25').replace(/\r?\n/g, '%0A');
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
+  // Comprobación: PRECIOS_PROBAR con direcciones separadas por espacios (solo lectura)
+  if (process.env.PRECIOS_PROBAR) {
+    const res = [];
+    for (const u of process.env.PRECIOS_PROBAR.split(/\s+/).filter(Boolean)) res.push(`${u.split('/').slice(-2)[0]}: ${JSON.stringify(await leerOferta(u))}`);
+    console.log(res.join('\n')); if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Precios Ticombo (comprobación)::${esc(res.join('\n'))}`);
+    return;
+  }
   let prods = await cargar('status:draft AND tag:pendiente-aprobacion');
   if (activos) prods = prods.concat((await cargar('status:active')).sort((a, b) => String(a.rev?.value || '').localeCompare(String(b.rev?.value || ''))));
   prods = prods.filter(p => p.url?.value).slice(0, max);
