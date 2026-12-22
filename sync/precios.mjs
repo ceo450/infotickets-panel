@@ -62,8 +62,8 @@ async function main() {
 
   let ok = 0, ko = 0;
   const validas = filas.filter(f => f.estado !== 'desconocido');
-  for (let i = 0; i < validas.length; i += 20) {
-    const lote = validas.slice(i, i + 20), m = [], borrar = [];
+  for (let i = 0; i < validas.length; i += 8) { // metafieldsSet admite 25 campos por llamada (3 por evento)
+    const lote = validas.slice(i, i + 8), m = [], borrar = [];
     for (const f of lote) {
       m.push({ ownerId: f.id, namespace: 'suppliers', key: 'ticombo_estado', type: 'single_line_text_field', value: f.estado });
       m.push({ ownerId: f.id, namespace: 'suppliers', key: 'ticombo_revisado', type: 'date', value: hoy });
@@ -78,7 +78,7 @@ async function main() {
         if (b.metafieldsDelete.userErrors.length) throw new Error(b.metafieldsDelete.userErrors[0].message);
       }
       ok += lote.length;
-    } catch (e) { ko += lote.length; console.log(`❌ lote ${i / 20 + 1}: ${e.message}`); }
+    } catch (e) { ko += lote.length; console.log(`❌ lote ${i / 8 + 1}: ${e.message}`); if (process.env.GITHUB_ACTIONS && ko <= 16) console.log(`::warning title=Precios, error al guardar::${esc(e.message).slice(0, 500)}`); }
   }
   const res = `\n### Resultado\n\n✅ ${ok} eventos guardados · ❌ ${ko} con error\n`;
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, res);
