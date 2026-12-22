@@ -278,6 +278,11 @@
       <button class="btn-secondary" id="ap-all-btn" onclick="apTodas()" disabled>☑️ Seleccionar todas</button>
       <span id="ap-nsel" style="font-size:13px;color:#6e6e73;align-self:center"></span>
     </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
+      <select id="ap-fcomp" onchange="apRender()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
+      <input id="ap-fequipo" placeholder="Filtrar por equipo…" oninput="apRender()" style="min-width:220px">
+      <span style="font-size:12px;color:#6e6e73">«Seleccionar todas» marca solo las que se ven con el filtro.</span>
+    </div>
     <div id="ap-progress" style="margin-top:14px;font-size:13px"></div>
     <datalist id="ap-cols"></datalist>
     <div id="ap-table" style="margin-top:14px"></div>
@@ -1472,11 +1477,26 @@ async function apAddCol(i) {
     apRender();
   } catch (e) { apLog(`❌ ${r.title}: ${e.message}`); }
 }
+const AP_SIN = '__sin__';
+function apCompDe(r) { return r.comp ? r.comp.name : AP_SIN; }
+function apFiltradas() {
+  const c = document.getElementById('ap-fcomp')?.value || '', f = peNorm(document.getElementById('ap-fequipo')?.value || '');
+  return apRows.map((r, i) => ({ r, i })).filter(({ r }) => (!c || apCompDe(r) === c) && (!f || peNorm(r.title).includes(f)));
+}
+function apRellenarComps() {
+  const sel = document.getElementById('ap-fcomp'); if (!sel) return;
+  const actual = sel.value, m = new Map();
+  apRows.forEach(r => m.set(apCompDe(r), (m.get(apCompDe(r)) || 0) + 1));
+  sel.innerHTML = `<option value="">Todas las competiciones (${apRows.length})</option>` + [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => `<option value="${mgEsc(k)}">${k === AP_SIN ? '⚠️ Sin competición' : mgEsc(k)} (${n})</option>`).join('');
+  sel.value = m.has(actual) ? actual : '';
+}
 function apRender() {
+  apRellenarComps();
+  const vis = apFiltradas();
   const store = cleanField('shop-store').replace('.myshopify.com', '');
   document.getElementById('ap-table').innerHTML = !apRows.length ? '' :
     `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx ax1"><input type="checkbox" id="ap-chk-all" title="Seleccionar todas" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th class="fx ax2">Ficha</th><th>Fecha</th><th>Precio desde</th><th>Competición</th><th>Colecciones</th><th>Añadir a colección</th><th>Ver</th></tr></thead><tbody>` +
-    apRows.map((r, i) => `<tr><td class="fx ax1"><input type="checkbox" class="ap-chk" data-i="${i}" onchange="apButtons()"></td>
+    vis.map(({ r, i }) => `<tr><td class="fx ax1"><input type="checkbox" class="ap-chk" data-i="${i}" onchange="apButtons()"></td>
       <td class="fx ax2"><b>${mgEsc(r.title)}</b><br><span style="font-size:11px;color:#6e6e73">${mgEsc(r.sku)}</span></td>
       <td>${mgEsc(r.fecha)}${r.horaPorConfirmar ? '<br><span style="font-size:11px;color:#b45309">hora por confirmar</span>' : ''}</td>
       <td>${mgEsc(r.precios) || '—'}</td>
@@ -1492,7 +1512,7 @@ function apButtons() {
   const all = document.getElementById('ap-all-btn'); all.disabled = !tot;
   all.textContent = tot && n === tot ? '☐ Quitar selección' : '☑️ Seleccionar todas';
   const h = document.getElementById('ap-chk-all'); if (h) h.checked = !!tot && n === tot;
-  document.getElementById('ap-nsel').textContent = tot ? `${n} de ${tot} seleccionadas` : '';
+  document.getElementById('ap-nsel').textContent = tot ? `${n} de ${tot} seleccionadas${tot < apRows.length ? ` (se ven ${tot} de ${apRows.length})` : ''}` : (apRows.length ? 'Ninguna con este filtro' : '');
 }
 function apTodas() {
   const cs = [...document.querySelectorAll('.ap-chk')], todas = cs.length && cs.every(c => c.checked);
