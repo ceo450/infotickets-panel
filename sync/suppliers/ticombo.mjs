@@ -179,5 +179,12 @@ export function diagnostico(items, events) {
     con_competicion: futbol.filter(e => e.comp).length,
     ejemplos: futbol.slice(0, 15).map(e => `${e.date} ${e.time || 'TBA'} · ${e.home} vs ${e.away} · ${e.comp || 'sin competición'} · ${e.venue}, ${e.city} (${e.country})`),
     ...muestra(items),
+    // 22 dic: ¿trae la API si hay entradas a la venta? Muestra de los campos de entradas.
+    crudo: items.filter(it => Array.isArray(it?.performers) && it.performers.length >= 2).slice(0, 2).map(it => ({
+      name: it.name, status: it.status, config: it.config, groups: it.groups,
+      ticketTypes: JSON.stringify(it.ticketTypes)?.slice(0, 600),
+      ticketCategories: JSON.stringify(it.ticketCategories)?.slice(0, 800),
+      ticketSections: JSON.stringify(it.ticketSections)?.slice(0, 800),
+    })),
   };
 }

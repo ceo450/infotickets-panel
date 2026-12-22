@@ -168,6 +168,7 @@ function avisosGitHub(meta, c, rows, ex) {
   for (const l of txt.split('\n')) { if ((cur + l).length > 3800) { trozos.push(cur); cur = ''; } cur += l.slice(0, 3800) + '\n'; }
   trozos.push(cur);
   const esc = s => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  if (meta.diagnostico?.crudo) console.log(`::notice title=Campos de entradas::${esc(JSON.stringify(meta.diagnostico.crudo).slice(0, 3800))}`);
   trozos.slice(0, 10).forEach((s, i) => console.log(`::notice title=Informe ${i + 1}/${Math.min(trozos.length, 10)}::${esc(s)}`));
 }
 
