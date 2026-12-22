@@ -18,7 +18,7 @@ on:
         description: 'Proveedor'
         type: choice
         default: fta
-        options: [fta, ticombo, ticombo-precios, ticombo-sondeo]
+        options: [fta, ticombo, ticombo-precios, ticombo-precios-activos, ticombo-sondeo]
       modo:
         description: 'Modo'
         type: choice
@@ -77,14 +77,14 @@ jobs:
           TICOMBO_API_KEY: ${{ secrets.TICOMBO_API_KEY }}
 
       - name: Precios y entradas de Ticombo (eventos pendientes de aprobar)
-        if: inputs.proveedor == 'ticombo-precios'
-        run: node precios.mjs ${{ inputs.modo == 'escribir' && '--escribir' || '' }} --max "$MAX_CAMBIOS"
+        if: inputs.proveedor == 'ticombo-precios' || inputs.proveedor == 'ticombo-precios-activos'
+        run: node precios.mjs ${{ inputs.modo == 'escribir' && '--escribir' || '' }} ${{ inputs.proveedor == 'ticombo-precios-activos' && '--activos' || '' }} --max "$MAX_CAMBIOS"
         env:
           MAX_CAMBIOS: ${{ inputs.max_cambios }}
           PRECIOS_PROBAR: ${{ inputs.ejecucion != '' && inputs.ejecucion || '' }}
 
       - name: Traer el archivo para deshacer
-        if: inputs.modo == 'deshacer' && inputs.proveedor != 'ticombo-precios'
+        if: inputs.modo == 'deshacer' && !startsWith(inputs.proveedor, 'ticombo-precios')
         uses: actions/download-artifact@v4
         with:
           name: informe-${{ inputs.proveedor }}
@@ -93,11 +93,11 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Deshacer
-        if: inputs.modo == 'deshacer' && inputs.proveedor != 'ticombo-precios'
+        if: inputs.modo == 'deshacer' && !startsWith(inputs.proveedor, 'ticombo-precios')
         run: node run.mjs --deshacer deshacer/deshacer.json
 
       - name: Sincronizar
-        if: inputs.proveedor != 'ticombo-sondeo' && inputs.proveedor != 'ticombo-precios' && inputs.modo != 'deshacer'
+        if: inputs.proveedor != 'ticombo-sondeo' && inputs.proveedor != 'ticombo-precios' && inputs.proveedor != 'ticombo-precios-activos' && inputs.modo != 'deshacer'
         run: node run.mjs --proveedor ${{ inputs.proveedor }} ${{ inputs.diagnostico && '--diagnostico' || '' }} ${{ inputs.modo == 'escribir' && '--escribir --max "$MAX_CAMBIOS"' || '' }}
         env:
           IMPACT_ACCOUNT_SID: ${{ secrets.IMPACT_ACCOUNT_SID }}

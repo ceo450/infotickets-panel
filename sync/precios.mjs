@@ -52,7 +52,8 @@ async function main() {
     await sleep(400);
   }
   const n = e => filas.filter(f => f.estado === e).length;
-  let md = `## Ticombo: entradas y precio desde (${escribir ? 'ESCRIBIR' : 'prueba'})\n\n${filas.length} eventos leídos · con entradas **${n('disponible')}** · sin entradas **${n('agotado')}** · ya no existe **${n('no existe')}** · no se ha podido leer **${n('desconocido')}**\n\n`;
+  const altos = filas.filter(f => f.precio >= 500).length;
+  let md = `## Ticombo: entradas y precio desde (${escribir ? 'ESCRIBIR' : 'prueba'}${activos ? ', con activos' : ''})\n\n${filas.length} eventos leídos (${filas.filter(f => f.status === 'ACTIVE').length} activos) · con entradas **${n('disponible')}** · sin entradas **${n('agotado')}** · ya no existe **${n('no existe')}** · no se ha podido leer **${n('desconocido')}** · precio desde de 500 € o más **${altos}**\n\n`;
   md += filas.slice(0, 40).map(f => `- ${f.title}: ${f.estado}${f.precio ? ` · desde ${f.precio} ${f.moneda}` : ''}${f.estado === 'desconocido' ? ` (HTTP ${f.http})` : ''}`).join('\n') + '\n';
   fs.writeFileSync(path.join(OUT, 'precios.json'), JSON.stringify(filas, null, 1));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
