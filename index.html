@@ -78,6 +78,14 @@
   .sheet td span { word-break: normal !important; }
   #page-pendientes .sheet td { max-width: none; overflow: visible; }
   #page-pendientes .sheet-wrap { max-height: 640px; }
+  /* Aprobar (22 dic): tabla dentro de la tarjeta, con la casilla y la ficha fijas al desplazar */
+  #page-aprobar .sheet-wrap { max-height: 70vh; }
+  #page-aprobar .sheet tbody tr { background: #fff; }
+  #page-aprobar .sheet td { white-space: normal; max-width: none; overflow: visible; }
+  #page-aprobar .sheet td.fx { position: sticky; z-index: 2; background: inherit; box-sizing: border-box; }
+  #page-aprobar .sheet th.fx { position: sticky; z-index: 3; box-sizing: border-box; }
+  #page-aprobar .ax1 { left: 0; width: 40px; min-width: 40px; max-width: 40px; text-align: center; }
+  #page-aprobar .ax2 { left: 39px; width: 280px; min-width: 280px; max-width: 280px; box-shadow: 3px 0 4px -2px rgba(0,0,0,.15); }
   /* Tres primeras columnas fijas al desplazar a la derecha (21 dic) */
   #page-pendientes .sheet tbody tr { background: #fff; }
   #page-pendientes .sheet td.fx { position: sticky; z-index: 2; background: inherit; box-sizing: border-box; }
@@ -254,7 +262,7 @@
 </div>
 <!-- PAGE: APROBAR (Bloque 5, paso 5) -->
 <div class="page" id="page-aprobar">
-<div class="container">
+<div class="container" style="max-width:1500px">
   <div class="card">
     <p class="card-title">✅ Fichas nuevas pendientes de aprobar</p>
     <div class="tip">La sincronización de proveedores (GitHub Actions, modo «escribir») crea las fichas nuevas en <b>borrador</b> con la etiqueta <b>pendiente-aprobacion</b>. Aquí las revisas.<br>
@@ -266,6 +274,8 @@
       <button class="btn-secondary" id="ap-load-btn" onclick="apLoad()">🔄 Cargar pendientes</button>
       <button class="btn-primary" id="ap-ok-btn" onclick="apApply('aprobar')" disabled>✅ Aprobar seleccionadas</button>
       <button class="btn-secondary" id="ap-ko-btn" onclick="apApply('rechazar')" disabled>🚫 Rechazar seleccionadas</button>
+      <button class="btn-secondary" id="ap-all-btn" onclick="apTodas()" disabled>☑️ Seleccionar todas</button>
+      <span id="ap-nsel" style="font-size:13px;color:#6e6e73;align-self:center"></span>
     </div>
     <div id="ap-progress" style="margin-top:14px;font-size:13px"></div>
     <datalist id="ap-cols"></datalist>
@@ -1464,20 +1474,28 @@ async function apAddCol(i) {
 function apRender() {
   const store = cleanField('shop-store').replace('.myshopify.com', '');
   document.getElementById('ap-table').innerHTML = !apRows.length ? '' :
-    `<table class="sheet"><tr><th><input type="checkbox" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th>Ficha</th><th>Fecha</th><th>Precio desde</th><th>Competición</th><th>Colecciones</th><th>Añadir a colección</th><th>Ver</th></tr>` +
-    apRows.map((r, i) => `<tr><td><input type="checkbox" class="ap-chk" data-i="${i}" onchange="apButtons()"></td>
-      <td><b>${mgEsc(r.title)}</b><br><span style="font-size:11px;color:#6e6e73">${mgEsc(r.sku)}</span></td>
+    `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx ax1"><input type="checkbox" id="ap-chk-all" title="Seleccionar todas" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th class="fx ax2">Ficha</th><th>Fecha</th><th>Precio desde</th><th>Competición</th><th>Colecciones</th><th>Añadir a colección</th><th>Ver</th></tr></thead><tbody>` +
+    apRows.map((r, i) => `<tr><td class="fx ax1"><input type="checkbox" class="ap-chk" data-i="${i}" onchange="apButtons()"></td>
+      <td class="fx ax2"><b>${mgEsc(r.title)}</b><br><span style="font-size:11px;color:#6e6e73">${mgEsc(r.sku)}</span></td>
       <td>${mgEsc(r.fecha)}${r.horaPorConfirmar ? '<br><span style="font-size:11px;color:#b45309">hora por confirmar</span>' : ''}</td>
       <td>${mgEsc(r.precios) || '—'}</td>
       <td style="font-size:12px">${r.comp ? mgEsc(r.comp.name) : `<select id="ap-comp-${i}" style="font-size:12px;max-width:190px"><option value="">— Elige —</option>${(apComps || []).map(c => `<option value="${mgEsc(c.id)}">${mgEsc(c.name)}</option>`).join('')}</select> <button class="btn-secondary" style="padding:4px 10px;font-size:12px" onclick="apSetComp(${i})">✔</button><br><span style="color:#b45309">sin competición: elígela para poder aprobar</span>`}</td>
       <td style="font-size:12px;white-space:normal;max-width:260px">${mgEsc(r.colecciones) || '<span style="color:#b45309">ninguna</span>'}</td>
       <td><input list="ap-cols" id="ap-col-${i}" placeholder="Escribe: Liga, Copa…" style="width:190px;font-size:12px"> <button class="btn-secondary" style="padding:4px 10px;font-size:12px" onclick="apAddCol(${i})">＋</button></td>
-      <td style="font-size:12px"><a href="https://admin.shopify.com/store/${mgEsc(store)}/products/${apNum(r.id)}" target="_blank">Admin</a>${r.preview ? ` · <a href="${mgEsc(r.preview)}" target="_blank">Vista previa</a>` : ''}${r.url ? ` · <a href="${mgEsc(r.url)}" target="_blank">Proveedor</a>` : ''}</td></tr>`).join('') + '</table>';
+      <td style="font-size:12px"><a href="https://admin.shopify.com/store/${mgEsc(store)}/products/${apNum(r.id)}" target="_blank">Admin</a>${r.preview ? ` · <a href="${mgEsc(r.preview)}" target="_blank">Vista previa</a>` : ''}${r.url ? ` · <a href="${mgEsc(r.url)}" target="_blank">Proveedor</a>` : ''}</td></tr>`).join('') + '</tbody></table></div>';
   apButtons();
 }
 function apButtons() {
-  const n = document.querySelectorAll('.ap-chk:checked').length;
+  const n = document.querySelectorAll('.ap-chk:checked').length, tot = document.querySelectorAll('.ap-chk').length;
   document.getElementById('ap-ok-btn').disabled = !n; document.getElementById('ap-ko-btn').disabled = !n;
+  const all = document.getElementById('ap-all-btn'); all.disabled = !tot;
+  all.textContent = tot && n === tot ? '☐ Quitar selección' : '☑️ Seleccionar todas';
+  const h = document.getElementById('ap-chk-all'); if (h) h.checked = !!tot && n === tot;
+  document.getElementById('ap-nsel').textContent = tot ? `${n} de ${tot} seleccionadas` : '';
+}
+function apTodas() {
+  const cs = [...document.querySelectorAll('.ap-chk')], todas = cs.length && cs.every(c => c.checked);
+  cs.forEach(c => c.checked = !todas); apButtons();
 }
 async function apApply(accion) {
   const sel = [...document.querySelectorAll('.ap-chk:checked')].map(c => apRows[+c.dataset.i]);
