@@ -180,19 +180,19 @@
 <div class="page" id="page-migracion">
 <div class="container">
   <div class="card">
-    <p class="card-title">🔄 Migrar fichas de fútbol al formato nuevo (solo datos)</p>
-    <div class="tip">Paso 1 <b>Analizar</b>: lee de Shopify las fichas de fútbol futuras y los participantes, y propone el cambio de cada ficha. No cambia nada.<br>
-    Paso 2 <b>Migrar</b>: en cada ficha cambia el SKU por el nuevo y guarda participantes, clave de matching, SKU antiguo y los campos de Ticombo (ID, enlace con el SKU nuevo y proveedor activo). <b>No toca</b> la plantilla, el título, la URL, la fecha ni el enlace que se ve hoy (viagogo_url). Se puede deshacer.</div>
+    <p class="card-title">🔄 Migrar eventos de fútbol al formato nuevo (solo datos)</p>
+    <div class="tip">Paso 1 <b>Analizar</b>: lee de Shopify los eventos de fútbol futuros y los participantes, y propone el cambio de cada evento. No cambia nada.<br>
+    Paso 2 <b>Migrar</b>: en cada evento cambia el SKU por el nuevo y guarda participantes, clave de matching, SKU antiguo y los campos de Ticombo (ID, enlace con el SKU nuevo y proveedor activo). <b>No toca</b> la plantilla, el título, la URL, la fecha ni el enlace que se ve hoy (viagogo_url). Se puede deshacer.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn-secondary" id="mg-analyze-btn" onclick="mgAnalyze()">🔍 1. Analizar</button>
-      <label style="font-size:13px;display:flex;align-items:center;gap:6px">Fichas del lote <input type="number" id="mg-n" value="25" min="1" max="400" style="width:70px"></label>
+      <label style="font-size:13px;display:flex;align-items:center;gap:6px">Eventos del lote <input type="number" id="mg-n" value="25" min="1" max="400" style="width:70px"></label>
       <button class="btn-secondary" id="mg-pick-btn" onclick="mgPick()" disabled>🎯 Elegir lote variado</button>
       <button class="btn-primary" id="mg-run-btn" onclick="mgRun()" disabled>⬆️ 2. Migrar el lote</button>
       <button class="btn-secondary" id="mg-stop-btn" onclick="mgStop=true" disabled>⏹ Parar</button>
       <button class="btn-secondary" id="mg-csv-btn" onclick="mgCSV()" disabled>📥 CSV del análisis</button>
       <button class="btn-secondary" id="mg-undo-btn" onclick="mgUndo()">↩️ Deshacer última migración</button>
     </div>
-    <div class="tip" style="margin-top:14px">👯 <b>Duplicados</b> (Bloque 3): el mismo partido en varias fichas. Se queda la ficha más antigua y se migra guardando los SKU antiguos de todas; las demás pasan a borrador con una redirección 301 a la que se queda. Los grupos cuyas fichas tienen distinto ID de Ticombo no se tocan: se revisan a mano. Se puede deshacer.</div>
+    <div class="tip" style="margin-top:14px">👯 <b>Duplicados</b> (Bloque 3): el mismo partido en varios eventos. Se queda el evento más antiguo y se migra guardando los SKU antiguos de todas; las demás pasan a borrador con una redirección 301 a la que se queda. Los grupos cuyos eventos tienen distinto ID de Ticombo no se tocan: se revisan a mano. Se puede deshacer.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn-secondary" id="mg-dup-btn" onclick="mgDupShow()" disabled>👯 Ver duplicados</button>
       <button class="btn-primary" id="mg-dup-run-btn" onclick="mgDupRun()" disabled>⬆️ Resolver duplicados</button>
@@ -210,9 +210,9 @@
 <div class="container">
   <div class="card">
     <p class="card-title">🌍 Países del desplegable «Country»</p>
-    <div class="tip">El campo <b>Country</b> de las fichas es un desplegable en Shopify con los códigos ISO (ES, GB, US…), como máximo 128 (límite de Shopify).
-    La sincronización lee esta lista de Shopify cada vez: si un proveedor trae un país que no está, la ficha se queda sin país (en Productos, filtro Country vacío).<br>
-    <b>Añadir</b>: la lista solo muestra los países que faltan. <b>Quitar</b>: solo los que están; no deja quitar uno que usen fichas.<br>
+    <div class="tip">El campo <b>Country</b> de los eventos es un desplegable en Shopify con los códigos ISO (ES, GB, US…), como máximo 128 (límite de Shopify).
+    La sincronización lee esta lista de Shopify cada vez: si un proveedor trae un país que no está, el evento se queda sin país (en Productos, filtro Country vacío).<br>
+    <b>Añadir</b>: la lista solo muestra los países que faltan. <b>Quitar</b>: solo los que están; no deja quitar uno que usen eventos.<br>
     Nombres y códigos: pestaña Guía de la hoja PAISES_ISO (Infotickets HQ).</div>
     <div id="pa-estado" style="margin:8px 0">Pulsa «Cargar» para leer la lista de Shopify.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
@@ -265,23 +265,23 @@
 <div class="page" id="page-aprobar">
 <div class="container" style="max-width:1500px">
   <div class="card">
-    <p class="card-title">✅ Fichas nuevas pendientes de aprobar</p>
-    <div class="tip">La sincronización de proveedores (GitHub Actions, modo «escribir») crea las fichas nuevas en <b>borrador</b> con la etiqueta <b>pendiente-aprobacion</b>. Aquí las revisas.<br>
-    <b>Aprobar</b>: la ficha pasa a activa y se publica en la tienda online, con la plantilla de siempre y el botón al proveedor (hasta el lanzamiento).<br>
-    <b>Añadir a colección</b>: escribe parte del nombre (p. ej. la liga), elige de la lista y pulsa ＋. Se añade al momento, aunque la ficha aún no esté aprobada.<br>
-    <b>Competición</b>: si la sincronización no ha podido averiguarla, elígela de la lista y pulsa ✔. Una ficha sin competición no se puede aprobar.<br>
-    <b>Rechazar</b>: la ficha se archiva con la etiqueta <b>rechazada</b> y la sincronización no la vuelve a proponer. Se puede recuperar desde el admin de Shopify quitándole la etiqueta.</div>
+    <p class="card-title">✅ Eventos nuevos pendientes de aprobar</p>
+    <div class="tip">La sincronización de proveedores (GitHub Actions, modo «escribir») crea los eventos nuevos en <b>borrador</b> con la etiqueta <b>pendiente-aprobacion</b>. Aquí las revisas.<br>
+    <b>Aprobar</b>: el evento pasa a activo y se publica en la tienda online, con la plantilla de siempre y el botón al proveedor (hasta el lanzamiento).<br>
+    <b>Añadir a colección</b>: escribe parte del nombre (p. ej. la liga), elige de la lista y pulsa ＋. Se añade al momento, aunque el evento aún no esté aprobado.<br>
+    <b>Competición</b>: si la sincronización no ha podido averiguarla, elígela de la lista y pulsa ✔. Un evento sin competición no se puede aprobar.<br>
+    <b>Rechazar</b>: el evento se archiva con la etiqueta <b>rechazada</b> y la sincronización no la vuelve a proponer. Se puede recuperar desde el admin de Shopify quitándole la etiqueta.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn-secondary" id="ap-load-btn" onclick="apLoad()">🔄 Cargar pendientes</button>
-      <button class="btn-primary" id="ap-ok-btn" onclick="apApply('aprobar')" disabled>✅ Aprobar seleccionadas</button>
-      <button class="btn-secondary" id="ap-ko-btn" onclick="apApply('rechazar')" disabled>🚫 Rechazar seleccionadas</button>
-      <button class="btn-secondary" id="ap-all-btn" onclick="apTodas()" disabled>☑️ Seleccionar todas</button>
+      <button class="btn-primary" id="ap-ok-btn" onclick="apApply('aprobar')" disabled>✅ Aprobar seleccionados</button>
+      <button class="btn-secondary" id="ap-ko-btn" onclick="apApply('rechazar')" disabled>🚫 Rechazar seleccionados</button>
+      <button class="btn-secondary" id="ap-all-btn" onclick="apTodas()" disabled>☑️ Seleccionar todos</button>
       <span id="ap-nsel" style="font-size:13px;color:#6e6e73;align-self:center"></span>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <select id="ap-fcomp" onchange="apRender()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
       <input id="ap-fequipo" placeholder="Filtrar por equipo…" oninput="apRender()" style="min-width:220px">
-      <span style="font-size:12px;color:#6e6e73">«Seleccionar todas» marca solo las que se ven con el filtro.</span>
+      <span style="font-size:12px;color:#6e6e73">«Seleccionar todos» marca solo los que se ven con el filtro.</span>
     </div>
     <div id="ap-progress" style="margin-top:14px;font-size:13px"></div>
     <datalist id="ap-cols"></datalist>
@@ -608,7 +608,7 @@ function renderEvents() {
   document.getElementById('events-count').textContent = `${allEvents.length} evento(s) encontrado(s)`;
   if (!allEvents.length) { el.innerHTML = '<div class="loading">No se encontraron eventos.</div>'; return; }
   const nFut = allEvents.filter(esFutbol).length;
-  el.innerHTML = (nFut ? `<div class="tip">⚽ ${nFut} partido(s) de fútbol no se pueden elegir aquí: entran solos por la sincronización diaria (con equipos y la ficha nueva).</div>` : '') + allEvents.map(ev => {
+  el.innerHTML = (nFut ? `<div class="tip">⚽ ${nFut} partido(s) de fútbol no se pueden elegir aquí: entran solos por la sincronización diaria (con equipos y el evento nuevo).</div>` : '') + allEvents.map(ev => {
     const isSel = selectedEvents.find(s => s.eventId === ev.eventId);
     const dt = parseDate(ev);
     const dateStr = dt.toLocaleDateString('es-ES',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -1182,7 +1182,7 @@ async function mgLoadProducts() {
       out.push({ id: n.id, title: n.title, handle: n.handle, tpl: n.templateSuffix, variantId: v[0]?.id, nVariants: v.length, sku: v[0]?.sku || '', vg: n.vg?.value, dt: n.dt?.value, comp: n.comp?.value, pa: n.pa?.value });
     });
     after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
-    mgProg(`⏳ Fichas leídas: ${out.length}`);
+    mgProg(`⏳ Eventos leídos: ${out.length}`);
     await sleep(300);
   } while (after);
   return out;
@@ -1208,7 +1208,7 @@ async function mgAnalyze() {
     const c = {}; mgRows.forEach(r => c[r.estado] = (c[r.estado] || 0) + 1);
     const futbol = mgRows.filter(r => r.estado !== 'Fuera').length;
     document.getElementById('mg-summary').innerHTML =
-      `📊 ${prods.length} fichas activas · ${parts.length} participantes<br>⚽ Fichas de fútbol futuras: <b>${futbol}</b> → ✅ OK <b>${c['OK']||0}</b> · ⚠️ Revisar ${c['Revisar']||0} · 👯 Duplicadas ${c['Duplicada']||0} · 📅 Fecha provisional ${c['Fecha provisional']||0} · ✔️ Ya migradas ${c['Ya migrada']||0}<br><span style="color:#6e6e73;font-size:12px">Fuera del análisis (no fútbol o ya jugados): ${c['Fuera']||0}</span>`;
+      `📊 ${prods.length} eventos activos · ${parts.length} participantes<br>⚽ Eventos de fútbol futuros: <b>${futbol}</b> → ✅ OK <b>${c['OK']||0}</b> · ⚠️ Revisar ${c['Revisar']||0} · 👯 Duplicadas ${c['Duplicada']||0} · 📅 Fecha provisional ${c['Fecha provisional']||0} · ✔️ Ya migradas ${c['Ya migrada']||0}<br><span style="color:#6e6e73;font-size:12px">Fuera del análisis (no fútbol o ya jugados): ${c['Fuera']||0}</span>`;
     mgProg('✅ Análisis hecho. No se ha cambiado nada. Pulsa «Elegir lote variado».');
     ['mg-pick-btn','mg-csv-btn','mg-dup-btn'].forEach(id => document.getElementById(id).disabled = false);
   } catch (e) { mgProg(`<div class="error-box">❌ ${e.message}</div>`); }
@@ -1218,7 +1218,7 @@ function mgEsc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;'
 function mgPick() {
   const n = Math.max(1, +document.getElementById('mg-n').value || 25);
   mgBatch = mgPickVaried(mgRows, n);
-  document.getElementById('mg-table').innerHTML = `<p style="font-size:13px;margin-bottom:8px">Lote de <b>${mgBatch.length}</b> fichas (repartidas por competición). Revisa la tabla antes de migrar:</p>
+  document.getElementById('mg-table').innerHTML = `<p style="font-size:13px;margin-bottom:8px">Lote de <b>${mgBatch.length}</b> eventos (repartidos por competición). Revisa la tabla antes de migrar:</p>
   <div class="sheet-wrap"><table class="sheet"><thead><tr><th class="sheet-num">#</th><th>Título actual</th><th>Competición</th><th>Local</th><th>Visitante</th><th>SKU antiguo</th><th>SKU nuevo</th><th>ID Ticombo</th></tr></thead><tbody>${
     mgBatch.map((r, i) => `<tr><td class="sheet-num">${i+1}</td><td>${mgEsc(r.title)}</td><td>${mgEsc(r.comp)}</td><td>${mgEsc(r.local)}</td><td>${mgEsc(r.visit)}</td><td>${mgEsc(r.oldSku)}</td><td><b>${mgEsc(r.newSku)}</b></td><td style="font-size:11px">${mgEsc(r.pid)}</td></tr>`).join('')
   }</tbody></table></div>`;
@@ -1226,7 +1226,7 @@ function mgPick() {
 }
 async function mgRun() {
   if (!mgBatch.length || !mgTicomboGid) return;
-  if (!confirm(`¿Migrar ${mgBatch.length} fichas? Cambia el SKU y añade los campos nuevos. No cambia nada visible en la web.`)) return;
+  if (!confirm(`¿Migrar ${mgBatch.length} eventos? Cambia el SKU y añade los campos nuevos. No cambia nada visible en la web.`)) return;
   mgStop = false;
   ['mg-run-btn','mg-pick-btn','mg-analyze-btn'].forEach(id => document.getElementById(id).disabled = true);
   document.getElementById('mg-stop-btn').disabled = false;
@@ -1270,7 +1270,7 @@ async function mgRun() {
 async function mgUndo() {
   let u; try { u = JSON.parse(localStorage.getItem(MG_UNDO_KEY) || 'null'); } catch (e) {}
   if (!u || !u.fichas?.length) { mgProg('No hay ninguna migración que deshacer en este navegador.'); return; }
-  if (!confirm(`¿Deshacer la migración del ${u.fecha.slice(0,16).replace('T',' ')} (${u.fichas.length} fichas)? Vuelve el SKU antiguo y borra los campos nuevos.`)) return;
+  if (!confirm(`¿Deshacer la migración del ${u.fecha.slice(0,16).replace('T',' ')} (${u.fichas.length} eventos)? Vuelve el SKU antiguo y borra los campos nuevos.`)) return;
   let ok = 0, ko = 0;
   for (let i = 0; i < u.fichas.length; i += 4) {
     const b = u.fichas.slice(i, i + 4);
@@ -1313,7 +1313,7 @@ function mgBuildDupGroups(rows) {
 function mgDupShow() {
   mgDupGroups = mgBuildDupGroups(mgRows);
   const nOk = mgDupGroups.filter(g => g.ok).length;
-  document.getElementById('mg-table').innerHTML = `<p style="font-size:13px;margin-bottom:8px"><b>${mgDupGroups.length}</b> partidos duplicados en <b>${mgDupGroups.reduce((n, g) => n + 1 + g.others.length, 0)}</b> fichas · se resuelven <b>${nOk}</b> · a mano ${mgDupGroups.length - nOk}. Revisa la tabla antes de resolver:</p>
+  document.getElementById('mg-table').innerHTML = `<p style="font-size:13px;margin-bottom:8px"><b>${mgDupGroups.length}</b> partidos duplicados en <b>${mgDupGroups.reduce((n, g) => n + 1 + g.others.length, 0)}</b> eventos · se resuelven <b>${nOk}</b> · a mano ${mgDupGroups.length - nOk}. Revisa la tabla antes de resolver:</p>
   <div class="sheet-wrap"><table class="sheet"><thead><tr><th class="sheet-num">#</th><th>Partido</th><th>Se queda (más antigua)</th><th>A borrador + 301</th><th>SKU nuevo</th><th>SKU antiguos guardados</th><th>Estado</th></tr></thead><tbody>${
     mgDupGroups.map((g, i) => `<tr><td class="sheet-num">${i+1}</td><td>${mgEsc(g.keep.local)} vs ${mgEsc(g.keep.visit)}<br><span style="font-size:11px;color:#6e6e73">${mgEsc(g.key.split('|')[0])}</span></td><td style="font-size:12px">${mgEsc(g.keep.title)}<br><span style="color:#6e6e73">/products/${mgEsc(g.keep.handle)}</span></td><td style="font-size:12px">${g.others.map(o => `${mgEsc(o.title)}<br><span style="color:#6e6e73">/products/${mgEsc(o.handle)}</span>`).join('<br>')}</td><td><b>${mgEsc(g.keep.newSku)}</b></td><td style="font-size:12px">${mgEsc(g.oldSkus.join(', '))}</td><td>${g.ok ? '✅' : '⚠️ distinto ID de Ticombo: a mano'}</td></tr>`).join('')
   }</tbody></table></div>`;
@@ -1322,7 +1322,7 @@ function mgDupShow() {
 async function mgDupRun() {
   const groups = mgDupGroups.filter(g => g.ok);
   if (!groups.length || !mgTicomboGid) return;
-  if (!confirm(`¿Resolver ${groups.length} partidos duplicados? Se migra la ficha más antigua de cada uno y las otras ${groups.reduce((n, g) => n + g.others.length, 0)} pasan a borrador con redirección 301.`)) return;
+  if (!confirm(`¿Resolver ${groups.length} partidos duplicados? Se migra el evento más antiguo de cada uno y las otras ${groups.reduce((n, g) => n + g.others.length, 0)} pasan a borrador con redirección 301.`)) return;
   mgStop = false;
   ['mg-dup-run-btn','mg-run-btn','mg-analyze-btn'].forEach(id => document.getElementById(id).disabled = true);
   document.getElementById('mg-stop-btn').disabled = false;
@@ -1371,7 +1371,7 @@ async function mgDupRun() {
 async function mgDupUndo() {
   let u; try { u = JSON.parse(localStorage.getItem(MG_DUP_UNDO_KEY) || 'null'); } catch (e) {}
   if (!u || !u.grupos?.length) { mgProg('No hay ningún paso de duplicados que deshacer en este navegador.'); return; }
-  if (!confirm(`¿Deshacer los duplicados del ${u.fecha.slice(0,16).replace('T',' ')} (${u.grupos.length} partidos)? Vuelve el SKU antiguo, borra los campos nuevos, reactiva las fichas en borrador y quita las redirecciones.`)) return;
+  if (!confirm(`¿Deshacer los duplicados del ${u.fecha.slice(0,16).replace('T',' ')} (${u.grupos.length} partidos)? Vuelve el SKU antiguo, borra los campos nuevos, reactiva los eventos en borrador y quita las redirecciones.`)) return;
   let ok = 0, ko = 0;
   for (const g of u.grupos) {
     try {
@@ -1402,7 +1402,7 @@ function apNum(gid) { return String(gid).match(/(\d+)$/)[1]; }
 async function apLoad() {
   if (!shopifyConfigured()) { alert('Faltan datos de Shopify. Ve a ⚙️ Configuración.'); showPage('config'); return; }
   const prog = document.getElementById('ap-progress');
-  prog.textContent = '⏳ Leyendo fichas pendientes…';
+  prog.textContent = '⏳ Leyendo eventos pendientes…';
   try {
     const out = []; let after = null;
     do {
@@ -1427,7 +1427,7 @@ async function apLoad() {
     await apLoadComps().catch(e => apLog('⚠️ No se pudo cargar la lista de competiciones: ' + e.message));
     apRender();
     if (out.length) apLoadCols().catch(e => apLog('⚠️ No se pudo cargar la lista de colecciones: ' + e.message));
-    prog.textContent = out.length ? `${out.length} fichas pendientes de aprobar.` : 'No hay fichas pendientes. ✨';
+    prog.textContent = out.length ? `${out.length} eventos pendientes de aprobar.` : 'No hay eventos pendientes. ✨';
   } catch (e) { prog.innerHTML = `<div class="error-box">❌ ${mgEsc(e.message)}</div>`; }
 }
 // Lista de competiciones (metaobject competition, 15 dic): las fichas nuevas sin competición la eligen aquí.
@@ -1495,7 +1495,7 @@ function apRender() {
   const vis = apFiltradas();
   const store = cleanField('shop-store').replace('.myshopify.com', '');
   document.getElementById('ap-table').innerHTML = !apRows.length ? '' :
-    `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx ax1"><input type="checkbox" id="ap-chk-all" title="Seleccionar todas" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th class="fx ax2">Ficha</th><th>Fecha</th><th>Precio desde</th><th>Competición</th><th>Colecciones</th><th>Añadir a colección</th><th>Ver</th></tr></thead><tbody>` +
+    `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx ax1"><input type="checkbox" id="ap-chk-all" title="Seleccionar todos" onchange="document.querySelectorAll('.ap-chk').forEach(c=>c.checked=this.checked);apButtons()"></th><th class="fx ax2">Evento</th><th>Fecha</th><th>Precio desde</th><th>Competición</th><th>Colecciones</th><th>Añadir a colección</th><th>Ver</th></tr></thead><tbody>` +
     vis.map(({ r, i }) => `<tr><td class="fx ax1"><input type="checkbox" class="ap-chk" data-i="${i}" onchange="apButtons()"></td>
       <td class="fx ax2"><b>${mgEsc(r.title)}</b><br><span style="font-size:11px;color:#6e6e73">${mgEsc(r.sku)}</span></td>
       <td>${mgEsc(r.fecha)}${r.horaPorConfirmar ? '<br><span style="font-size:11px;color:#b45309">hora por confirmar</span>' : ''}</td>
@@ -1510,9 +1510,9 @@ function apButtons() {
   const n = document.querySelectorAll('.ap-chk:checked').length, tot = document.querySelectorAll('.ap-chk').length;
   document.getElementById('ap-ok-btn').disabled = !n; document.getElementById('ap-ko-btn').disabled = !n;
   const all = document.getElementById('ap-all-btn'); all.disabled = !tot;
-  all.textContent = tot && n === tot ? '☐ Quitar selección' : '☑️ Seleccionar todas';
+  all.textContent = tot && n === tot ? '☐ Quitar selección' : '☑️ Seleccionar todos';
   const h = document.getElementById('ap-chk-all'); if (h) h.checked = !!tot && n === tot;
-  document.getElementById('ap-nsel').textContent = tot ? `${n} de ${tot} seleccionadas${tot < apRows.length ? ` (se ven ${tot} de ${apRows.length})` : ''}` : (apRows.length ? 'Ninguna con este filtro' : '');
+  document.getElementById('ap-nsel').textContent = tot ? `${n} de ${tot} seleccionados${tot < apRows.length ? ` (se ven ${tot} de ${apRows.length})` : ''}` : (apRows.length ? 'Ninguno con este filtro' : '');
 }
 function apTodas() {
   const cs = [...document.querySelectorAll('.ap-chk')], todas = cs.length && cs.every(c => c.checked);
@@ -1521,7 +1521,7 @@ function apTodas() {
 async function apApply(accion) {
   const sel = [...document.querySelectorAll('.ap-chk:checked')].map(c => apRows[+c.dataset.i]);
   if (!sel.length) return;
-  const txt = accion === 'aprobar' ? `¿Aprobar ${sel.length} fichas? Pasan a activas y se publican en la web.` : `¿Rechazar ${sel.length} fichas? Se archivan y no se vuelven a proponer.`;
+  const txt = accion === 'aprobar' ? `¿Aprobar ${sel.length} eventos? Pasan a activos y se publican en la web.` : `¿Rechazar ${sel.length} eventos? Se archivan y no se vuelven a proponer.`;
   if (!confirm(txt)) return;
   ['ap-ok-btn','ap-ko-btn','ap-load-btn'].forEach(id => document.getElementById(id).disabled = true);
   const token = await getShopifyToken(), store = cleanField('shop-store');
@@ -1838,14 +1838,14 @@ async function paCambiar(accion) {
       nueva = [...new Set([...paLista, cc])].sort();
     } else {
       const n = await shopifyGraphQL(`query($q:String!){ productsCount(query:$q, limit:null){ count } }`, { q: `metafields.custom.country:"${cc}"` });
-      if (n.productsCount.count) throw new Error(`${n.productsCount.count} fichas usan ${cc}: no se puede quitar`);
+      if (n.productsCount.count) throw new Error(`${n.productsCount.count} eventos usan ${cc}: no se puede quitar`);
       if (!confirm(`¿Quitar ${nombre} del desplegable?`)) { msg.textContent = ''; return; }
       nueva = paLista.filter(c => c !== cc);
     }
     const d = await shopifyGraphQL(`mutation($v:String!){ metafieldDefinitionUpdate(definition:{ namespace:"custom", key:"country", ownerType:PRODUCT, validations:[{ name:"choices", value:$v }] }){ userErrors{ field message } } }`, { v: JSON.stringify(nueva) });
     const err = d.metafieldDefinitionUpdate.userErrors;
     if (err.length) throw new Error(err.map(e => e.message).join('; '));
-    msg.innerHTML = `<div class="success-box">✅ ${nombre} ${accion === 'anadir' ? 'añadido' : 'quitado'}. Ya sale (o deja de salir) en el campo Country de las fichas.</div>`;
+    msg.innerHTML = `<div class="success-box">✅ ${nombre} ${accion === 'anadir' ? 'añadido' : 'quitado'}. Ya sale (o deja de salir) en el campo Country de los eventos.</div>`;
     await paLoad();
   } catch (e) { msg.innerHTML = `<div class="error-box">❌ ${e.message}</div>`; }
 }
