@@ -235,7 +235,7 @@
 <div class="container" style="max-width:1500px">
   <div class="card">
     <p class="card-title">🧩 Lo que la sincronización deja fuera o sin crear</p>
-    <div class="tip">Sale de la última sincronización de Ticombo (también en modo prueba). Aquí decides <b>sí o no</b>; los cambios se ven en la <b>siguiente</b> sincronización.<br>
+    <div class="tip">Sale de la última sincronización de cada proveedor, Ticombo y FTA (también en modo prueba). Aquí decides <b>sí o no</b>; los cambios se ven en la <b>siguiente</b> sincronización.<br>
     <b>Competiciones que no trabajas</b>: partidos en los que no está ningún equipo de la lista y cuya competición no está en la lista de competiciones.
     <b>✅ Sí</b> la añade a la lista (activa) con el nombre y tipo que pongas: sus partidos pasarán a crearse o a «Equipos que faltan».
     <b>🚫 No</b> la añade como desactivada: deja de salir aquí y sus partidos siguen fuera. <b>⏸ En espera</b>: no cambia nada, la marca en amarillo y la pasa al final para decidirla más adelante (p. ej. cuando tengas las fotos de los equipos); sigue saliendo. Se puede cambiar después en Shopify (Contenido → Metaobjetos → Competition).<br>
@@ -249,6 +249,7 @@
     <datalist id="pe-parts"></datalist>
     <h3 style="font-size:15px;margin:18px 0 8px">👥 Equipos que faltan <span id="pe-ne" style="color:#6e6e73;font-weight:400"></span></h3>
     <div style="margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <select id="pe-fprov" onchange="peRenderEquipos()"><option value="">Todos los proveedores</option><option>Ticombo</option><option>FTA Tickets</option></select>
       <select id="pe-fcomp" onchange="peRenderEquipos()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
       <input id="pe-filtro" placeholder="Filtrar por nombre…" oninput="peRenderEquipos()" style="min-width:220px">
       <button class="btn-primary" id="pe-masivo" onclick="peCrearMasivo()" disabled>➕ Crear seleccionados (0)</button>
@@ -1584,9 +1585,20 @@ function mgCSV() {
 }
 
 // ── PENDIENTES (21 dic): competiciones que no trabajas y equipos que faltan ──
-// Datos: campo de la tienda sync.pendientes_ticombo, que deja cada sincronización de Ticombo.
+// Datos: campos de la tienda sync.pendientes_<proveedor>, que deja cada sincronización (Ticombo y FTA).
 let peData = null, peParts = [], peComps = [], peHechos = {}, peEspera = new Set(), peShopId = null;
-const PE_KEY = 'pendientes_ticombo';
+const PE_KEYS = { t: 'pendientes_ticombo', f: 'pendientes_fta_tickets' }; // un campo por proveedor
+// Junta los pendientes de los proveedores (23 dic): el mismo nombre en dos proveedores es una sola fila.
+function peJuntar(listas) {
+  const eq = new Map();
+  for (const l of listas) for (const q of l.equipos || []) {
+    const k = peNorm(q.nombre), x = eq.get(k);
+    if (!x) { eq.set(k, { ...q, competiciones: [...(q.competiciones || [])], ejemplos: [...(q.ejemplos || [])], proveedores: [l.proveedor] }); continue; }
+    x.partidos += q.partidos; if (!x.proveedores.includes(l.proveedor)) x.proveedores.push(l.proveedor);
+    x.competiciones = [...new Set([...x.competiciones, ...(q.competiciones || [])])]; x.ejemplos = [...x.ejemplos, ...(q.ejemplos || [])].slice(0, 4);
+  }
+  return { ejecucion: listas.map(l => l.ejecucion).join('-'), listas, competiciones: listas.flatMap(l => l.competiciones || []), equipos: [...eq.values()].sort((a, b) => b.partidos - a.partidos) };
+}
 function peLog(l) { const el = document.getElementById('pe-log'); el.textContent += l + '\n'; el.scrollTop = el.scrollHeight; }
 function peSlug(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
 function peNorm(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim(); }
@@ -1619,11 +1631,12 @@ async function peLoad(forzar) {
   const est = document.getElementById('pe-estado');
   try {
     est.textContent = '⏳ Leyendo los pendientes…';
-    const d = await mgGQL(`{ shop { id metafield(namespace:"sync", key:"${PE_KEY}"){ value updatedAt } espera: metafield(namespace:"sync", key:"competiciones_en_espera"){ value } } }`);
+    const d = await mgGQL(`{ shop { id ${Object.entries(PE_KEYS).map(([a, k]) => `${a}: metafield(namespace:"sync", key:"${k}"){ value }`).join(' ')} espera: metafield(namespace:"sync", key:"competiciones_en_espera"){ value } } }`);
     peShopId = d.shop.id;
     try { peEspera = new Set(JSON.parse(d.shop.espera?.value || '[]')); } catch (e) { peEspera = new Set(); }
-    if (!d.shop.metafield) { est.textContent = 'Aún no hay pendientes: lanza la sincronización de Ticombo (modo prueba) en GitHub Actions.'; return; }
-    peData = JSON.parse(d.shop.metafield.value);
+    const listas = Object.keys(PE_KEYS).filter(a => d.shop[a]).map(a => JSON.parse(d.shop[a].value));
+    if (!listas.length) { est.textContent = 'Aún no hay pendientes: lanza la sincronización (modo prueba) en GitHub Actions.'; return; }
+    peData = peJuntar(listas);
     try { peHechos = JSON.parse(localStorage.getItem(peHechosKey()) || '{}'); } catch (e) { peHechos = {}; }
     est.textContent = '⏳ Leyendo participantes y competiciones…';
     peParts = []; let after = null;
@@ -1635,8 +1648,7 @@ async function peLoad(forzar) {
     const c = await mgGQL(`{ metaobjects(type:"competition", first:250){ nodes{ id name:field(key:"name"){value} alias:field(key:"alias"){value} activa:field(key:"activa"){value} } } }`);
     peComps = c.metaobjects.nodes.map(n => { let alias = []; try { alias = JSON.parse(n.alias?.value || '[]'); } catch (e) {} return { id: n.id, name: n.name?.value || '', alias, activa: n.activa?.value !== 'false' }; });
     document.getElementById('pe-parts').innerHTML = peParts.filter(p => !/XX\d$/.test(p.codigo)).map(p => `<option value="${mgEsc(p.name)} — ${p.codigo}">`).join('');
-    const f = new Date(peData.fecha || d.shop.metafield.updatedAt);
-    est.innerHTML = `Sincronización de ${mgEsc(peData.proveedor)} del ${f.toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} (ejecución ${mgEsc(peData.ejecucion)}) · ${peParts.length} participantes · ${peComps.length} competiciones en la lista`;
+    est.innerHTML = `Última lectura: ${listas.map(l => `${mgEsc(l.proveedor)}, ${new Date(l.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`).join(' · ')} · ${peParts.length} participantes · ${peComps.length} competiciones en la lista`;
     peSel = new Set(); const fc = document.getElementById('pe-fcomp'); if (fc) fc.innerHTML = '<option value="">Todas las competiciones</option>';
     peRenderComps(); peRenderEquipos();
   } catch (e) { est.textContent = '❌ ' + e.message; }
@@ -1707,8 +1719,8 @@ function peParecido(q) {
 }
 let peSel = new Set();
 function peFiltrados() {
-  const all = peData?.equipos || [], f = peNorm(document.getElementById('pe-filtro')?.value || ''), comp = document.getElementById('pe-fcomp')?.value || '';
-  return all.map((q, i) => ({ q, i })).filter(({ q }) => (!f || peNorm(`${q.nombre} ${q.competiciones.join(' ')}`).includes(f)) && (!comp || q.competiciones.includes(comp)));
+  const all = peData?.equipos || [], f = peNorm(document.getElementById('pe-filtro')?.value || ''), comp = document.getElementById('pe-fcomp')?.value || '', prov = document.getElementById('pe-fprov')?.value || '';
+  return all.map((q, i) => ({ q, i })).filter(({ q }) => (!f || peNorm(`${q.nombre} ${q.competiciones.join(' ')}`).includes(f)) && (!comp || q.competiciones.includes(comp)) && (!prov || q.proveedores.includes(prov)));
 }
 function peConocido(q) { return peParts.find(p => [p.name, ...p.alias].some(x => peNorm(x) === peNorm(q.nombre))); }
 function peHechoEq(q) { return peHechos['e|' + q.nombre] || (peConocido(q) ? `ya está (${peConocido(q).codigo})` : ''); }
@@ -1729,7 +1741,7 @@ function peRenderEquipos() {
       const hecho = peHechoEq(q);
       if (hecho) return `<tr style="opacity:.5"><td class="fx fx1"><b>${mgEsc(q.nombre)}</b></td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td></td><td colspan="2">✔ ${mgEsc(hecho)}</td></tr>`;
       const par = peParecido(q);
-      return `<tr${par ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><input type="checkbox" class="pe-chk" data-i="${i}" ${peSel.has(i) ? 'checked' : ''} onchange="peSelUno(${i}, this.checked)"> <b>${mgEsc(q.nombre)}</b>${par ? `<br><span style="font-size:11px;color:#b45309">⚠️ ¿Es ${mgEsc(par.name)} (${par.codigo})?</span>` : ''}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
+      return `<tr${par ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><input type="checkbox" class="pe-chk" data-i="${i}" ${peSel.has(i) ? 'checked' : ''} onchange="peSelUno(${i}, this.checked)"> <b>${mgEsc(q.nombre)}</b> <span style="font-size:11px;color:#6e6e73">${q.proveedores.map(mgEsc).join(' + ')}</span>${par ? `<br><span style="font-size:11px;color:#b45309">⚠️ ¿Es ${mgEsc(par.name)} (${par.codigo})?</span>` : ''}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
         <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" placeholder="Escribe el equipo…" value="${par ? mgEsc(`${par.name} — ${par.codigo}`) : ''}" style="width:190px"> <button class="btn-secondary btn-sm" onclick="peAlias(${i})">✔</button></td>
         <td style="white-space:nowrap"><input id="pe-en-${i}" value="${mgEsc(peLimpio(q.nombre))}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(q.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
           <select id="pe-es-${i}"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>

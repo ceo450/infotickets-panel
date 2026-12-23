@@ -299,7 +299,7 @@ function escribirResultado(res, prep) {
 
   // Pendientes para la pestaña 🧩 Pendientes del panel (competiciones que no trabajas y equipos que faltan).
   // Se guardan en un campo de la tienda (no en las fichas), también en modo prueba.
-  if (P.competiciones) {
+  {
     const pend = pendientes(rows, { proveedor: supplier.name, ejecucion: process.env.GITHUB_RUN_ID || 'local', fecha: meta.generado });
     fs.writeFileSync(path.join(DIR, 'informe', 'pendientes.json'), JSON.stringify(pend, null, 1));
     if (!opt('datos')) {

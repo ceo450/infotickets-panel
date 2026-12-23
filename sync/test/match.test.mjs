@@ -93,12 +93,19 @@ test('sin fecha y sin ficha → revisar', () => {
   assert.equal(r[0].accion, 'revisar');
 });
 
-test('fecha por confirmar → candidato hasta que la confirmen', () => {
+test('fecha por confirmar → se crea con la fecha inicial del calendario', () => {
   const base = { id: 'Z', category: 'football', home: 'Palmeiras', away: 'Corinthians', date: '2027-01-31', price: 100, url: 'https://x.io/c/1?prodsku=Z' };
-  const r1 = plan([{ ...base, porConfirmar: true }], { supplier, products, participants, today: '2026-11-30', catalogoCompleto: false });
-  assert.equal(r1[0].accion, 'candidato'); assert.match(r1[0].motivo, /por confirmar/);
-  const r2 = plan([base], { supplier, products, participants, today: '2026-11-30', catalogoCompleto: false });
-  assert.equal(r2[0].accion, 'crear');
+  const r = plan([{ ...base, porConfirmar: true }], { supplier, products, participants, today: '2026-11-30', catalogoCompleto: false });
+  assert.equal(r[0].accion, 'crear'); assert.match(r[0].propuesta.sku, /^20270131/); assert.equal(r[0].fechaPorConfirmar, true);
+});
+test('la jornada se mueve: se sigue la fecha; por confirmar y con otro proveedor, no se toca', () => {
+  const ficha = products.find(p => p.suppliers[`${supplier.prefijo}_event_id`] === '1872');
+  const [d, l, v] = ficha.matchKey.split('|'); const nueva = new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10);
+  const run = (active, porConfirmar) => plan([{ id: '1872', category: 'football', home: 'Flamengo', away: 'Chapecoense', date: nueva, porConfirmar, url: '' }],
+    { supplier, products: [{ ...ficha, suppliers: { ...ficha.suppliers, active: JSON.stringify(active) } }], participants, today: '2026-11-30', catalogoCompleto: false })[0].cambios.some(c => c.campo === 'fecha');
+  assert.equal(run([supplier.id], true), true);
+  assert.equal(run([supplier.id, 'gid://shopify/Metaobject/999'], true), false);
+  assert.equal(run([supplier.id, 'gid://shopify/Metaobject/999'], false), true);
 });
 test('evento (Final / Evento) contra "Por definir" sin colección → crear', () => {
   const parts = [...participants, { id: 'E1', name: 'Despedida de Tévez', codigo: 'TEVMAXX1', alias: ['La Despedida de Tévez'], coleccion: null }, { id: 'E2', name: 'Por definir', codigo: 'TBDMAXX1', alias: ['To Be Defined'], coleccion: null }];

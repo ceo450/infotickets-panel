@@ -20,6 +20,8 @@ import { buildIndex, findParticipant, norm, WOMEN, isFinalOrTbd } from './partic
 export const VENTANA_DIAS = 7; // margen para detectar un cambio de fecha
 
 const dayDiff = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
+// Fecha de relleno (Ticombo pone el 1 ene 2030 cuando aún no hay fecha): no es la fecha del calendario
+const deRelleno = d => /^(2029|20[3-9]\d)-(01-01|12-31)$/.test(d || '');
 const keyDate = k => String(k || '').split('|')[0];
 
 // Título antiguo → [local, visitante] (para fichas aún sin migrar)
@@ -113,7 +115,10 @@ export function plan(events, { supplier, products, participants, today, ventana 
       c.push({ campo: kPrice, antes: fmt(before), despues: fmt(ev.price) });
     if (!isActive(pr)) c.push({ campo: 'active', antes: 'sin ' + supplier.name, despues: '+ ' + supplier.name });
     const fd = keyDate(pr.matchKey);
-    if (fd && ev.date && fd !== ev.date) c.push({ campo: 'fecha', antes: fd, despues: ev.date });
+    // Fecha orientativa (por confirmar): no pisa la de una ficha que también lleva otro proveedor, para que
+    // no vaya y venga cada noche. Si este proveedor es el único, sí se sigue.
+    const otros = (String(pr.suppliers.active || '').match(/gid:\/\/[^"\]]+/g) || []).some(g => g !== supplier.id);
+    if (fd && ev.date && fd !== ev.date && !deRelleno(ev.date) && !(ev.porConfirmar && otros)) c.push({ campo: 'fecha', antes: fd, despues: ev.date });
     return c;
   }
 
@@ -202,11 +207,13 @@ export function plan(events, { supplier, products, participants, today, ventana 
     const sku = ev.date.replace(/-/g, '') + L.p.codigo + V.p.codigo;
     const propuesta = { sku, matchKey: key, title: V.p.codigo === 'TBDMAXX1' ? L.p.name : `${L.p.name} vs ${V.p.name}`, url: trackUrl(ev.url, supplier, sku), colecciones: [L.p.coleccion, V.p.coleccion].filter(Boolean) };
     // Regla (11 dic): al menos un equipo con colección, o un evento (tipo Final / Evento, p. ej. una despedida);
-    // y la fecha confirmada por el proveedor. Si no, candidato.
+    // Si no, candidato. Regla de Miquel (23 dic): los calendarios salen con una fecha por defecto (p. ej. domingo)
+    // y semanas antes la jornada se reparte de viernes a lunes por la televisión. El partido se crea ya con la
+    // fecha inicial, que queda en el SKU para siempre; después solo se vigila y se actualiza la fecha.
     const evento = isFinalOrTbd(L.p) && L.p.codigo !== 'TBDMAXX1';
     if (!(L.p.coleccion || V.p.coleccion || evento)) add('candidato', ev, { ...equipos, propuesta, motivo: 'ninguno de los dos equipos tiene colección' });
-    else if (ev.porConfirmar) add('candidato', ev, { ...equipos, propuesta, motivo: `fecha por confirmar en ${supplier.name}: se creará cuando la confirmen` });
-    else add('crear', ev, { ...equipos, propuesta });
+    else if (deRelleno(ev.date)) add('candidato', ev, { ...equipos, propuesta, motivo: `${supplier.name} aún no da fecha: se creará cuando la ponga` });
+    else add('crear', ev, { ...equipos, propuesta, motivo: ev.porConfirmar ? 'fecha inicial del calendario: puede moverse unos días' : '' });
   }
 
   // 6) Fichas con el proveedor activo cuyo evento ya no está en el catálogo

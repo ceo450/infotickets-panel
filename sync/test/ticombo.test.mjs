@@ -38,8 +38,10 @@ test('falta solo un equipo → revisar, con el equipo que falta', () => {
   const r = byId('t-one'); assert.equal(r.accion, 'revisar'); assert.deepEqual(r.faltan, ['Huracan']);
 });
 test('fútbol australiano (AFL) → fuera', () => assert.equal(byId('t-afl').accion, 'fuera'));
-test('fecha por confirmar (tbdDate) → candidato; hora por confirmar → sin hora', () => {
-  const r = byId('t-tbd'); assert.equal(r.accion, 'candidato');
+test('fecha por confirmar (tbdDate): se crea con la fecha del calendario; con la de relleno, no; hora por confirmar → sin hora', () => {
+  const r = byId('t-tbd'); assert.equal(r.accion, 'crear');
+  const x = plan([{ ...events.find(x => x.id === 't-tbd'), date: '2030-01-01' }], { supplier, products, participants, today: '2026-11-30' });
+  assert.equal(x.find(q => q.evento?.id === 't-tbd').accion, 'candidato');
   assert.equal(events.find(x => x.id === 't-tbd').time, null);
 });
 test('sin performers: saca los equipos del nombre', () => {
