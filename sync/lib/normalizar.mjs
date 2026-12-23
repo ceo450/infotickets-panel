@@ -176,3 +176,9 @@ export function planColeccionesCompeticion(competiciones, colecciones, definitio
   return filas;
 }
 export const condicionCompeticion = (definitionId, valor) => ({ metafieldMetaobject: { definitionId, relation: 'EQUALS', value: valor } });
+
+// Un campo de código cuya traducción española no es igual que el valor original (n: ficha leída; campo: 'pais' | 'estado')
+export function codigosCambiados(n, campo) {
+  const m = n[campo], es = m?.translations?.find(t => t.key === 'value')?.value;
+  return m?.value && es != null && es !== m.value ? [{ id: m.id, title: n.title, status: n.status, campo, valor: m.value, antes: es }] : [];
+}

@@ -20,7 +20,7 @@ import { cargarPermitidos } from './lib/paises.mjs';
 import { proponerNombres, tituloLimpio } from './lib/titulos.mjs';
 import { planReglasTitulo, T_TITULO, T_LISTA, T_OBJETO } from './lib/reglas.mjs';
 import { inventarioCiudades, listaCiudades, planCiudadFichas, planColeccionesCiudad, condicionCiudad, TIPO_CIUDAD, TIPO_LISTA, TIPO_TITULO, COLECCIONES_CIUDAD } from './lib/ciudades.mjs';
-import { planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones, planCompeticionFichas, planColeccionesCompeticion, condicionCompeticion, TIPO_COMPETICION } from './lib/normalizar.mjs';
+import { codigosCambiados, planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones, planCompeticionFichas, planColeccionesCompeticion, condicionCompeticion, TIPO_COMPETICION } from './lib/normalizar.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(DIR, 'informe');
@@ -630,6 +630,43 @@ async function titulosEs() {
   if (ko) process.exitCode = 1;
 }
 
+// ---------- Códigos que Shopify «traduce» solo (23 dic) ----------
+// Shopify traduce al español hasta los códigos (AD → AN en Andorra). Aquí la traducción vuelve a ser el valor original.
+// Mira el país (custom.country) y el estado de Ticombo (suppliers.ticombo_estado), que la ficha lee tal cual.
+async function codigosEs() {
+  const filas = []; let after = null, fichas = 0;
+  do {
+    const d = await gql(`query($a:String){ products(first:100, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
+      nodes{ title status pais: metafield(namespace:"custom", key:"country"){ id value translations(locale:"es"){ key value } }
+        estado: metafield(namespace:"suppliers", key:"ticombo_estado"){ id value translations(locale:"es"){ key value } } } } }`, { a: after });
+    for (const n of d.products.nodes) {
+      fichas++;
+      for (const campo of ['pais', 'estado']) filas.push(...codigosCambiados(n, campo));
+    }
+    after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
+  } while (after);
+  const grupos = {};
+  for (const f of filas) { const k = `${f.campo}|${f.valor}|${f.antes}`; (grupos[k] ||= { ...f, activas: 0, borrador: 0 })[f.status === 'ACTIVE' ? 'activas' : 'borrador']++; }
+  guardar('informe.json', { tarea: 'codigos-es', escribir, filas });
+  let md = `## Códigos cambiados por la traducción (${escribir ? 'ESCRIBIR' : 'prueba'})\n\nFichas leídas: **${fichas}** · mal traducidas: **${filas.length}**\n\n| Campo | Correcto | En español sale | Activas | Borrador |\n|---|---|---|---|---|\n`
+    + Object.values(grupos).sort((x, y) => y.activas - x.activas).map(g => `| ${g.campo} | ${g.valor} | ${g.antes} | ${g.activas} | ${g.borrador} |`).join('\n') + '\n\n';
+  const fin = m => { resumen(m); if (process.env.GITHUB_ACTIONS) console.log(`::notice title=Códigos en español::${m.slice(0, 3800).replace(/%/g, '%25').replace(/\n/g, '%0A')}`); };
+  if (!escribir) { fin(md + '_Modo prueba: no se ha cambiado nada._\n'); return; }
+  const hacer = filas.slice(0, max), deshacer = { tarea: 'codigos-es', fecha: new Date().toISOString(), campos: [] };
+  let ok = 0, ko = 0;
+  for (let i = 0; i < hacer.length; i += 10) {
+    const lote = hacer.slice(i, i + 10);
+    try {
+      const d = await gql(`mutation(${lote.map((_, k) => `$t${k}:String!`).join(', ')}){ ${lote.map((f, k) => `m${k}: translationsRegister(resourceId:"${f.id}", translations:[{ key:"value", locale:"es", value:$t${k}, translatableContentDigest:"${crypto.createHash('sha256').update(f.valor).digest('hex')}" }]){ userErrors{ message } }`).join('\n')} }`,
+        Object.fromEntries(lote.map((f, k) => [`t${k}`, f.valor])));
+      lote.forEach((f, k) => { const e = d[`m${k}`].userErrors; if (e.length) { ko++; log(`❌ ${f.title}: ${e[0].message}`); } else { ok++; deshacer.campos.push({ id: f.id, valor: f.valor, antes: f.antes }); } });
+    } catch (e) { ko += lote.length; log(`❌ lote: ${e.message}`); }
+    guardar('deshacer.json', deshacer);
+  }
+  fin(md + `### Resultado\n\n✅ ${ok} corregidas · ❌ ${ko} con error\n`);
+  if (ko) process.exitCode = 1;
+}
+
 // ---------- Reglas por título de las colecciones (simulación antes de limpiar títulos) ----------
 async function reglasTitulo() {
   // 1) fichas con lo que hace falta para evaluar reglas y su título limpio
@@ -804,6 +841,15 @@ async function deshacer(archivo) {
         ok++;
       } catch (e) { ko++; log(`❌ ${c.name}: ${e.message}`); }
     }
+  } else if (d.tarea === 'codigos-es') {
+    for (const c of d.campos) {
+      try {
+        const r = await gql(`mutation($i:ID!,$t:[TranslationInput!]!){ translationsRegister(resourceId:$i, translations:$t){ userErrors{ message } } }`,
+          { i: c.id, t: [{ key: 'value', locale: 'es', value: c.antes, translatableContentDigest: crypto.createHash('sha256').update(c.valor).digest('hex') }] });
+        if (r.translationsRegister.userErrors.length) throw new Error(r.translationsRegister.userErrors[0].message);
+        ok++;
+      } catch (e) { ko++; log(`❌ ${e.message}`); }
+    }
   } else if (d.tarea === 'titulos-es') {
     for (let i = 0; i < d.fichas.length; i += 10) {
       const lote = d.fichas.slice(i, i + 10);
@@ -898,6 +944,7 @@ try {
   else if (tarea === 'plantilla') await plantilla();
   else if (tarea === 'titulos') await titulos();
   else if (tarea === 'titulos-es') await titulosEs();
+  else if (tarea === 'codigos-es') await codigosEs();
   else if (tarea === 'ciudades-lista') await ciudadesLista();
   else if (tarea === 'ciudad-fichas') await ciudadFichas();
   else if (tarea === 'ciudad-colecciones') await ciudadColecciones();
