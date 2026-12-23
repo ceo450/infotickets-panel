@@ -260,7 +260,7 @@
       <button class="btn-primary" id="pe-masivo" onclick="peCrearMasivo()" disabled>➕ Crear seleccionados (0)</button>
     </div>
     <div class="tip" style="margin-bottom:8px">Para crear <b>uno solo</b> no hace falta marcar la casilla: usa el botón ➕ Crear de su fila. Para crear muchos a la vez: elige la competición, pulsa <b>Seleccionar los que se ven</b> (no marca los amarillos, que son <b>posibles duplicados</b>), revisa nombres y códigos y pulsa <b>Crear seleccionados</b>. Los amarillos ya traen propuesto el equipo parecido en «Es alias de…»: si es él, pulsa ✔.<br>
-    <b>📁 Colección</b>: si está marcada, al crear el equipo se crea también su colección («Nombre Tickets», con la regla de equipo, casa y fuera) y se enlaza al equipo. Sin colección, sus partidos solo se crean si el rival tiene colección. La foto y el texto de la colección se ponen después en Shopify.</div>
+    <b>Con colección</b> (viene marcada en todos y no selecciona nada; para seleccionar equipos es la casilla de la izquierda): si está marcada, al crear el equipo se crea también su colección («Nombre Tickets», con la regla de equipo, casa y fuera) y se enlaza al equipo. Sin colección, sus partidos solo se crean si el rival tiene colección. La foto y el texto de la colección se ponen después en Shopify.</div>
     <div id="pe-equipos"></div>
     <h3 style="font-size:15px;margin:26px 0 8px">🏆 Competiciones que no trabajas <span id="pe-nc" style="color:#6e6e73;font-weight:400"></span></h3>
     <div id="pe-comps"></div>
@@ -1807,7 +1807,7 @@ function peRenderEquipos() {
   const vis = rows.slice(0, 300), pendVis = vis.filter(({ q }) => !peHechoEq(q));
   const bt = document.getElementById('pe-todos'), nSel = pendVis.filter(({ q }) => !peParecido(q)).length;
   if (bt) { bt.disabled = !nSel; bt.textContent = `☑️ Seleccionar los que se ven (${nSel})`; }
-  document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Nombre (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">Competición</th><th>Ejemplos</th><th>Es alias de…</th><th>…o crear: nombre · código · sexo · país · 📁</th></tr></thead><tbody>${
+  document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Nombre (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">Competición</th><th>Ejemplos</th><th>Es alias de…</th><th>…o crear: nombre · código · sexo · país · con o sin colección</th></tr></thead><tbody>${
     vis.map(({ q, i }) => {
       const hecho = peHechoEq(q);
       if (hecho) return `<tr style="opacity:.5"><td class="fx fx1"><b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td></td><td colspan="2">✔ ${mgEsc(hecho)}</td></tr>`;
@@ -1817,7 +1817,7 @@ function peRenderEquipos() {
         <td style="white-space:nowrap"><input id="pe-en-${i}" value="${mgEsc(peLimpio(q.nombre))}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(q.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
           <select id="pe-es-${i}" onchange="peAjustarCodigo(${i})"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>
           <input id="pe-ep-${i}" value="${mgEsc(q.pais)}" placeholder="país" oninput="peAjustarCodigo(${i})" style="width:42px;text-transform:uppercase${q.pais ? '' : ';border:2px solid #f59e0b'}" maxlength="2" title="País en 2 letras (BR, AR, ES…)">
-          <label title="Crear también su colección" style="font-size:12px"><input type="checkbox" id="pe-ecol-${i}" checked> 📁</label>
+          <label title="Crear también su colección" style="font-size:12px"><input type="checkbox" id="pe-ecol-${i}" checked> con colección</label>
           <button class="btn-primary btn-sm" onclick="peUnaVez('e${i}', this, () => peCrear(${i}))">➕ Crear</button></td></tr>`;
     }).join('')}</tbody></table></div>${rows.length > 300 ? `<div class="tip">Se muestran 300 de ${rows.length}: usa el filtro.</div>` : ''}`;
   peFijar('pe-equipos'); peBotonMasivo();
