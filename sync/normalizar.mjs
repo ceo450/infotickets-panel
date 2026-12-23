@@ -678,6 +678,7 @@ async function coleccionesSinEnlazar() {
     const d = await gql(`query($a:String){ collections(first:250, after:$a){ pageInfo{ hasNextPage endCursor } nodes{ id title handle } } }`, { a: after });
     cols.push(...d.collections.nodes); after = d.collections.pageInfo.hasNextPage ? d.collections.pageInfo.endCursor : null;
   } while (after);
+  { const us = new Set(participants.map(p => p.coleccion).filter(Boolean)); log('LIBRES: ' + JSON.stringify(cols.filter(c => !us.has(c.id)).map(c => c.title))); for (let i = 0; i < participants.length; i += 200) log('EQUIPOS: ' + JSON.stringify(participants.slice(i, i + 200).map(p => [p.name, p.codigo, p.alias || [], p.coleccion ? 1 : 0]))); }
   const filas = equiposSinEnlazar(participants, cols);
   guardar('informe.json', { tarea: 'colecciones-sin-enlazar', filas });
   const md = `## Equipos sin colección enlazada con una colección parecida\n\nSin colección: ${participants.filter(p => !p.coleccion).length} · con posible colección: **${filas.length}**\n\n`
