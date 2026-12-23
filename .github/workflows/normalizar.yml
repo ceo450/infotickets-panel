@@ -27,7 +27,7 @@ on:
         description: 'Tarea'
         type: choice
         default: paises
-        options: [paises, colecciones, competiciones, competicion-fichas, competicion-colecciones, ciudades, ciudades-lista, ciudad-fichas, ciudad-colecciones, nombres-web, titulos, titulos-es, reglas-titulo, plantilla, codigos-es]
+        options: [paises, colecciones, competiciones, competicion-fichas, competicion-colecciones, ciudades, ciudades-lista, ciudad-fichas, ciudad-colecciones, nombres-web, titulos, titulos-es, reglas-titulo, plantilla, codigos-es, colecciones-sin-enlazar]
       modo:
         description: 'Modo'
         type: choice

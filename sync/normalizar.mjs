@@ -20,7 +20,7 @@ import { cargarPermitidos } from './lib/paises.mjs';
 import { proponerNombres, tituloLimpio } from './lib/titulos.mjs';
 import { planReglasTitulo, T_TITULO, T_LISTA, T_OBJETO } from './lib/reglas.mjs';
 import { inventarioCiudades, listaCiudades, planCiudadFichas, planColeccionesCiudad, condicionCiudad, TIPO_CIUDAD, TIPO_LISTA, TIPO_TITULO, COLECCIONES_CIUDAD } from './lib/ciudades.mjs';
-import { codigosCambiados, planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones, planCompeticionFichas, planColeccionesCompeticion, condicionCompeticion, TIPO_COMPETICION } from './lib/normalizar.mjs';
+import { codigosCambiados, equiposSinEnlazar, planPaises, planColecciones, condicionParticipantes, TIPO_PARTICIPANTES, inventarioCompeticiones, planCompeticionFichas, planColeccionesCompeticion, condicionCompeticion, TIPO_COMPETICION } from './lib/normalizar.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(DIR, 'informe');
@@ -667,6 +667,21 @@ async function codigosEs() {
   if (ko) process.exitCode = 1;
 }
 
+// ---------- Equipos sin colección enlazada que quizá ya la tienen (23 dic, solo lectura) ----------
+async function coleccionesSinEnlazar() {
+  const participants = await loadParticipants();
+  const cols = []; let after = null;
+  do {
+    const d = await gql(`query($a:String){ collections(first:250, after:$a){ pageInfo{ hasNextPage endCursor } nodes{ id title handle } } }`, { a: after });
+    cols.push(...d.collections.nodes); after = d.collections.pageInfo.hasNextPage ? d.collections.pageInfo.endCursor : null;
+  } while (after);
+  const filas = equiposSinEnlazar(participants, cols);
+  guardar('informe.json', { tarea: 'colecciones-sin-enlazar', filas });
+  const md = `## Equipos sin colección enlazada con una colección parecida\n\nSin colección: ${participants.filter(p => !p.coleccion).length} · con posible colección: **${filas.length}**\n\n`
+    + filas.map(f => `${f.seguro ? 'IGUAL' : 'PARECIDA'} | ${f.equipo} (${f.codigo}) | ${f.colecciones.join(' / ')}`).join('\n') + '\n';
+  resumen(md);
+}
+
 // ---------- Reglas por título de las colecciones (simulación antes de limpiar títulos) ----------
 async function reglasTitulo() {
   // 1) fichas con lo que hace falta para evaluar reglas y su título limpio
@@ -945,6 +960,7 @@ try {
   else if (tarea === 'titulos') await titulos();
   else if (tarea === 'titulos-es') await titulosEs();
   else if (tarea === 'codigos-es') await codigosEs();
+  else if (tarea === 'colecciones-sin-enlazar') await coleccionesSinEnlazar();
   else if (tarea === 'ciudades-lista') await ciudadesLista();
   else if (tarea === 'ciudad-fichas') await ciudadFichas();
   else if (tarea === 'ciudad-colecciones') await ciudadColecciones();

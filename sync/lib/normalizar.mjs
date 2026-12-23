@@ -182,3 +182,21 @@ export function codigosCambiados(n, campo) {
   const m = n[campo], es = m?.translations?.find(t => t.key === 'value')?.value;
   return m?.value && es != null && es !== m.value ? [{ id: m.id, title: n.title, status: n.status, campo, valor: m.value, antes: es }] : [];
 }
+
+// Equipos sin colección y las colecciones libres que se llaman igual (o empiezan igual por palabras enteras)
+export function equiposSinEnlazar(participants, colecciones) {
+  const n = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\btickets?\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+  const usadas = new Set(participants.map(p => p.coleccion).filter(Boolean));
+  const libres = colecciones.filter(c => !usadas.has(c.id)).map(c => ({ ...c, k: n(c.title) })).filter(c => c.k);
+  const fem = s => /\b(women|fem|femenino|femeni|ladies)\b/.test(s);
+  const out = [];
+  for (const p of participants) {
+    if (p.coleccion || !/^[A-Z]{3}[MF][ABC][A-Z]{2}\d$/.test(p.codigo) || /XX\d$/.test(p.codigo)) continue;
+    const ks = [...new Set([p.name, p.nombreWeb, ...(p.alias || [])].map(n).filter(k => k.length >= 4))];
+    const ok = libres.filter(c => fem(c.k) === (p.codigo[3] === 'F'));
+    const igual = ok.filter(c => ks.includes(c.k));
+    const parecidas = igual.length ? igual : ok.filter(c => ks.some(k => c.k.startsWith(k + ' ') || k.startsWith(c.k + ' ')));
+    if (parecidas.length) out.push({ equipo: p.name, codigo: p.codigo, id: p.id, seguro: !!igual.length, colecciones: parecidas.map(c => c.title), ids: parecidas.map(c => c.id) });
+  }
+  return out.sort((a, b) => b.seguro - a.seguro || a.codigo.slice(5).localeCompare(b.codigo.slice(5)));
+}
