@@ -2,6 +2,7 @@
 // por competición y los equipos que faltan en la lista, para que Miquel decida sí o no.
 // Se guarda en un campo de la tienda: shop.metafield sync.pendientes_<proveedor> (JSON).
 import { WOMEN, norm } from './participants.mjs';
+import { buscarCompeticion } from './match.mjs';
 
 const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
 const inc = (m, k) => k && m.set(k, (m.get(k) || 0) + 1);
@@ -14,7 +15,9 @@ export function tipoCompeticion(nombre) {
   return 'Liga';
 }
 
-export function pendientes(rows, { proveedor, ejecucion, fecha }) {
+// lista (23 dic): lista de competiciones. Las que no están y tienen partidos con tus equipos salen también
+// (conEquipos): sus eventos se crean pero se quedan sin competición, y sin ella no se pueden aprobar.
+export function pendientes(rows, { proveedor, ejecucion, fecha, lista = null }) {
   const comps = new Map(), equipos = new Map();
   for (const r of rows) {
     const e = r.evento || {};
@@ -23,6 +26,13 @@ export function pendientes(rows, { proveedor, ejecucion, fecha }) {
       c.partidos++; inc(c.paises, e.country);
       if (c.ejemplos.length < 4) c.ejemplos.push(ejemplo(e));
       comps.set(r.competicionFuera, c);
+    }
+    if (lista && e.competicion && (r.ficha || r.propuesta) && ['crear', 'enriquecer', 'actualizar', 'sin cambios'].includes(r.accion) && !buscarCompeticion(lista, e.competicion)) {
+      const k = 'eq|' + e.competicion;
+      const c = comps.get(k) || { nombre: e.competicion, partidos: 0, paises: new Map(), ejemplos: [], conEquipos: true };
+      c.partidos++; inc(c.paises, e.country || (String(r.local || '').match(/\([A-Z]{3}[MF][ABC]([A-Z]{2})\d\)$/) || [])[1]);
+      if (c.ejemplos.length < 4) c.ejemplos.push(ejemplo(e));
+      comps.set(k, c);
     }
     if (r.accion === 'revisar') for (const nombre of r.faltan || []) {
       const k = norm(nombre);
@@ -36,7 +46,7 @@ export function pendientes(rows, { proveedor, ejecucion, fecha }) {
   }
   return {
     proveedor, ejecucion, fecha,
-    competiciones: [...comps.values()].sort((a, b) => b.partidos - a.partidos).map(c => ({ nombre: c.nombre, partidos: c.partidos, pais: top(c.paises, 1)[0] || '', tipo: tipoCompeticion(c.nombre), ejemplos: c.ejemplos })),
+    competiciones: [...comps.values()].sort((a, b) => !!b.conEquipos - !!a.conEquipos || b.partidos - a.partidos).map(c => ({ ...(c.conEquipos ? { conEquipos: true } : {}), nombre: c.nombre, partidos: c.partidos, pais: top(c.paises, 1)[0] || '', tipo: tipoCompeticion(c.nombre), ejemplos: c.ejemplos })),
     equipos: [...equipos.values()].sort((a, b) => b.partidos - a.partidos).slice(0, 600).map(q => ({ nombre: q.nombre, partidos: q.partidos, pais: top(q.paises, 1)[0] || top(q.otros, 1)[0] || '', sexo: q.femenino ? 'F' : 'M', competiciones: top(q.comps, 3), ejemplos: q.ejemplos })),
   };
 }

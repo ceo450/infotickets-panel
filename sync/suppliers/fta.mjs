@@ -118,21 +118,36 @@ export function fechaDeHtml(html) {
 // p. ej. «Carioca Championship Flamengo vs Boavista From 47 USD». Se busca el enlace de nuestro partido
 // y se toma lo que va antes del local. Si no aparece, '' (Miquel la elige en la pestaña Aprobar).
 const plano = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-export function competicionDeHtml(html, home, away) {
+// Si el mismo cruce sale varias veces (Carioca en febrero y Brasileirão en septiembre) se elige el de la fecha
+// del evento; si no se puede saber, ''. Si no hay lista, se mira la descripción de la página
+// («Buy … tickets at La Bombonera, Apertura Argentina 2027.»).
+export function competicionDeHtml(html, home, away, date = '') {
   if (!home || !away) return '';
-  const h = plano(home), a = plano(away);
-  for (const m of String(html || '').matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)) {
-    const txt = m[1].replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&amp;/g, ' ').replace(/\s+/g, ' ').trim();
+  const h = plano(home), a = plano(away), src = String(html || ''), vistos = [];
+  const limpio = s => s.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&amp;/g, ' ').replace(/\s+/g, ' ').trim();
+  let fin = 0;
+  for (const m of src.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)) {
+    const txt = limpio(m[1]), antes = limpio(src.slice(Math.max(fin, m.index - 400), m.index).replace(/^[^<]*>/, ' '));
+    fin = m.index + m[0].length;
     const p = plano(txt), i = p.indexOf(`${h} vs ${a}`);
-    if (i <= 0) continue;
+    if (i < 0 || (i > 0 && p[i - 1] !== ' ')) continue;
     const etiqueta = p.slice(0, i).replace(/\b\d{1,2} [a-z]{3}\b|\btbc\b/g, ' ').replace(/\s+/g, ' ').trim();
-    if (etiqueta) {
-      // devolver con las mayúsculas originales: las primeras palabras del texto del enlace
-      const n = etiqueta.split(' ').length;
-      return txt.split(' ').filter(w => plano(w)).slice(0, n).join(' ').replace(/^[\d/]+\s*[-–]?\s*(TBC)?\s*/i, '').trim() || etiqueta;
-    }
+    if (!etiqueta) continue;
+    // con las mayúsculas originales: se quita la fecha de delante y se cogen las primeras palabras
+    const n = etiqueta.split(' ').length;
+    const nombre = txt.replace(/^\s*\d{1,2}\s*[/ ]\s*[a-z]{3}\w*\s*[-–(]*\s*(TBC|\d{1,2}:\d{2}(\s*hs)?)?\)?\s*/i, '').split(' ').filter(w => plano(w)).slice(0, n).join(' ').trim() || etiqueta;
+    const f = [...`${antes} ${txt}`.matchAll(/\b(\d{1,2})\s*[/ ]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi)].pop();
+    vistos.push({ nombre, dia: f ? +f[1] + 31 * MESES[f[2].toLowerCase()] : null });
   }
-  return '';
+  if (vistos.length) {
+    if (new Set(vistos.map(v => plano(v.nombre))).size === 1) return vistos[0].nombre;
+    const d = date ? +date.slice(8, 10) + 31 * +date.slice(5, 7) : null;
+    const cerca = d == null ? [] : vistos.filter(v => v.dia != null && Math.abs(v.dia - d) <= 3);
+    return new Set(cerca.map(v => plano(v.nombre))).size === 1 ? cerca[0].nombre : '';
+  }
+  const meta = (src.match(/<meta[^>]*(?:og:description|name=["']description)[^>]*>/i) || [''])[0].match(/content=["']([^"]*?)["']\s*\/?>?/i)?.[1] || '';
+  const mm = plano(meta).includes(`${h} vs ${a}`) && meta.match(/tickets? at [^,.]+, ([^.,]+?)(?:\s+20\d\d)?\./i);
+  return mm ? mm[1].trim() : '';
 }
 export async function fechaDesdePagina(url, ev = {}) {
   const u = destino(url);
@@ -141,8 +156,8 @@ export async function fechaDesdePagina(url, ev = {}) {
     const r = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; InfoticketsSync/1.0)', 'Accept-Language': 'en' } });
     if (!r.ok) return { error: `la página del evento da HTTP ${r.status}` };
     const html = await r.text();
-    const competicion = competicionDeHtml(html, ev.home, ev.away);
-    return { ...(fechaDeHtml(html) || { error: 'no se encuentra la fecha en la página del evento' }), competicion };
+    const f = fechaDeHtml(html), competicion = competicionDeHtml(html, ev.home, ev.away, f?.date);
+    return { ...(f || { error: 'no se encuentra la fecha en la página del evento' }), competicion };
   } catch (e) { return { error: 'no se pudo abrir la página del evento' }; }
 }
 

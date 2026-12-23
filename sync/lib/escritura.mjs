@@ -80,7 +80,10 @@ export function cambiosFicha(row, { supplier, productos, mapaComp }) {
     if (!pr.country && pais) pon('custom', 'country', 'single_line_text_field', pais, null);
     // Competición: solo si la ficha no tiene (una ficha que ya existe ya trae la suya; nunca se cambia)
     const comp = competicionDe(ev, mapaComp);
-    if (!pr.competition && comp) pon('event', 'competition', 'metaobject_reference', comp.id, null);
+    if (!pr.competition && comp) {
+      pon('event', 'competition', 'metaobject_reference', comp.id, null);
+      if (!pr.comp) pon('custom', 'competicion', 'single_line_text_field', comp.name, null);
+    }
   }
   // Cuando no hay cambio de fecha pero el proveedor da una hora distinta, no se toca: la hora la confirma Miquel.
   const accion = row.accion === 'sin cambios' ? 'rellenar' : row.accion;
