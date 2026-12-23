@@ -168,6 +168,9 @@ jobs:
         id: precios
         continue-on-error: true
         run: node precios.mjs --escribir --diario 400 --max 1200
+      - name: Códigos de país que Shopify haya traducido (AD, no AN)
+        continue-on-error: true
+        run: node normalizar.mjs --tarea codigos-es --escribir
       - name: Guardar el informe de Ticombo
         if: always()
         uses: actions/upload-artifact@v4
