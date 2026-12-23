@@ -3,6 +3,7 @@
 // con --activos también los activos con Ticombo, de más antiguo a más reciente revisado.
 //   node precios.mjs                 prueba: lee y deja informe, no cambia nada
 //   node precios.mjs --escribir      guarda suppliers.ticombo_price_from y suppliers.ticombo_estado
+//   --diario N    pendientes + activos de los próximos 14 días + los N activos revisados hace más tiempo (400)
 //   --max N  tope de páginas por ejecución (300 por defecto)
 // Campos: ticombo_estado = disponible | agotado | no existe (+ ticombo_revisado con la fecha).
 // Si está agotado se quita el precio «desde» para que la ficha no enseñe un precio que no existe.
@@ -10,10 +11,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gql } from './lib/shopify.mjs';
 import { paginaDesdeEnlace, leerOferta } from './suppliers/ticombo_web.mjs';
+import { elegirActivos } from './lib/turnos.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
-const escribir = !!opt('escribir'), activos = !!opt('activos'), max = Number(opt('max', 300)) || 300;
+const diario = opt('diario', false), escribir = !!opt('escribir'), activos = !!opt('activos') || !!diario, max = Number(opt('max', 300)) || 300;
 const DIR = path.dirname(new URL(import.meta.url).pathname), OUT = path.join(DIR, 'informe');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const hoy = new Date().toISOString().slice(0, 10);
@@ -23,7 +25,7 @@ async function cargar(q) {
   do {
     const d = await gql(`query($a:String){ products(first:100, after:$a, query:${JSON.stringify(q)}){ pageInfo{hasNextPage endCursor}
       nodes{ id title status tags url:metafield(namespace:"suppliers",key:"ticombo_url"){value} pf:metafield(namespace:"suppliers",key:"ticombo_price_from"){value}
-        est:metafield(namespace:"suppliers",key:"ticombo_estado"){value} rev:metafield(namespace:"suppliers",key:"ticombo_revisado"){value} } } }`, { a: after });
+        est:metafield(namespace:"suppliers",key:"ticombo_estado"){value} rev:metafield(namespace:"suppliers",key:"ticombo_revisado"){value} fecha:metafield(namespace:"my_fields",key:"date_and_time"){value} } } }`, { a: after });
     out.push(...d.products.nodes); after = d.products.pageInfo.hasNextPage ? d.products.pageInfo.endCursor : null;
   } while (after);
   return out;
@@ -40,7 +42,7 @@ async function main() {
     return;
   }
   let prods = await cargar('status:draft AND tag:pendiente-aprobacion');
-  if (activos) prods = prods.concat((await cargar('status:active')).sort((a, b) => String(a.rev?.value || '').localeCompare(String(b.rev?.value || ''))));
+  if (activos) prods = prods.concat(elegirActivos((await cargar('status:active')).filter(p => p.url?.value), { hoy, resto: diario ? Number(diario) || 400 : Infinity }));
   prods = prods.filter(p => p.url?.value).slice(0, max);
   console.log(`Páginas a leer: ${prods.length}`);
   const filas = [];

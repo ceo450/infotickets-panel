@@ -164,10 +164,10 @@ jobs:
         id: ticombo
         continue-on-error: true
         run: node run.mjs --proveedor ticombo --escribir --max "$DIARIO_MAX"
-      - name: Precios y entradas de Ticombo (eventos pendientes de aprobar)
+      - name: Precios y entradas de Ticombo (pendientes, próximos 14 días y 400 activos por turnos)
         id: precios
         continue-on-error: true
-        run: node precios.mjs --escribir --max 400
+        run: node precios.mjs --escribir --diario 400 --max 1200
       - name: Guardar el informe de Ticombo
         if: always()
         uses: actions/upload-artifact@v4
