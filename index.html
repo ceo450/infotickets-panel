@@ -102,6 +102,13 @@
   #pe-equipos .sheet td:nth-child(6) { min-width: 275px; max-width: 290px; white-space: normal !important; line-height: 2; }
   #pe-comps .sheet td:nth-child(4) { min-width: 170px; }
   #pe-comps .sheet td:nth-child(6) input { min-width: 180px !important; width: 180px; }
+  /* Filtros (gris) y acciones (naranja) bien separados (23 dic, idea de Miquel) */
+  .zona { border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
+  .zona-ver { background: #f5f5f7; border: 1px solid #e0e0e5; }
+  .zona-hacer { background: #fff4e5; border: 2px solid #f59e0b; }
+  .zona-tit { font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+  .zona-tit span { font-weight: 400; color: #6e6e73; }
+  .zona-fila { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .pe-prov { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-top: 3px; }
   .pe-prov-t { background: #dcfce7; color: #166534; }
   .pe-prov-f { background: #e0e7ff; color: #3730a3; }
@@ -244,8 +251,8 @@
 <!-- PAGE: PENDIENTES (21 dic): competiciones que no trabajas y equipos que faltan -->
 <div class="page" id="page-pendientes">
 <div class="container" style="max-width:1500px">
-  <div class="card" id="cf-card">
-    <p class="card-title">⚡ Cargar todo esta noche</p>
+  <details class="card" id="cf-card">
+    <summary class="card-title" style="cursor:pointer;margin-bottom:0">⚡ Cargar todo esta noche <span id="cf-aviso" style="text-transform:none;letter-spacing:0;font-weight:400"></span></summary><div style="height:12px"></div>
     <div class="tip">Cada noche entran como mucho 150 cambios por proveedor. Si quieres una competición <b>entera de golpe</b>, pídela aquí antes de ir a dormir: la próxima carga la mete completa, sin ese tope. Todo entra en <b>✅ Aprobar</b>; no se publica nada solo. Vale para una sola vez.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <select id="cf-comp" style="min-width:260px"><option value="">Todas las competiciones</option></select>
@@ -254,7 +261,7 @@
       <button class="btn-secondary" id="cf-no" onclick="cfCancelar(this)" style="display:none">✕ Cancelar petición</button>
     </div>
     <div id="cf-estado" style="margin-top:10px;font-size:13px"></div>
-  </div>
+  </details>
   <div class="card">
     <p class="card-title">🧩 Lo que la sincronización deja fuera o sin crear</p>
     <div class="tip">Sale de la última sincronización de cada proveedor, Ticombo y FTA (también en modo prueba). Los cambios se ven en la <b>siguiente</b> sincronización.<br>
@@ -272,12 +279,18 @@
     </div>
     <datalist id="pe-parts"></datalist>
     <h3 style="font-size:15px;margin:18px 0 8px">👥 Equipos que faltan <span id="pe-ne" style="color:#6e6e73;font-weight:400"></span></h3>
-    <div style="margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-      <select id="pe-fcomp" onchange="peRenderEquipos()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
-      <input id="pe-filtro" placeholder="Filtrar por nombre…" oninput="peRenderEquipos()" style="min-width:220px">
-      <button class="btn-secondary" id="pe-todos" onclick="peSelTodos(true)" disabled>☑️ Seleccionar los que se ven</button>
-      <button class="btn-secondary" onclick="peSelTodos(false)">☐ Quitar selección</button>
-      <button class="btn-primary" id="pe-masivo" onclick="peCrearMasivo()" disabled>Aplicar a los seleccionados (0)</button>
+    <div class="zona zona-ver" style="margin:0 0 10px">
+      <div class="zona-tit">🔍 1. Qué quieres ver <span>(filtros: no cambian nada)</span></div>
+      <div class="zona-fila">
+        <select id="pe-fcomp" onchange="peRenderEquipos()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
+        <input id="pe-filtro" placeholder="Filtrar por nombre…" oninput="peRenderEquipos()" style="min-width:220px">
+        <button class="btn-secondary" id="pe-todos" onclick="peSelTodos(true)" disabled>☑️ Seleccionar los que se ven</button>
+        <button class="btn-secondary" onclick="peSelTodos(false)">☐ Quitar selección</button>
+      </div>
+    </div>
+    <div class="zona zona-hacer" id="pe-zona" style="display:none;margin:0 0 10px">
+      <div class="zona-tit">✏️ 2. Qué hacer con los seleccionados <span>(esto sí crea o enlaza equipos)</span></div>
+      <div class="zona-fila"><button class="btn-primary" id="pe-masivo" onclick="peCrearMasivo()" disabled>Aplicar a los seleccionados (0)</button><span style="font-size:12px;color:#6e6e73">Hace en cada fila lo que dice su botón azul.</span></div>
     </div>
     <div class="tip" style="margin-bottom:8px">Para crear <b>uno solo</b> no hace falta marcar la casilla: usa el botón azul de su fila. Para crear muchos a la vez: elige la competición, pulsa <b>Seleccionar los que se ven</b> (no marca los amarillos, que son <b>posibles duplicados</b>), revisa nombres y códigos y pulsa <b>Aplicar a los seleccionados</b>. Los amarillos ya traen propuesto el equipo parecido en «Es el mismo que…»: si es él, pulsa el botón azul; si no lo es, vacíalo con ✕ y vuelve a ser ➕ Crear.<br>
     <b>Con colección</b> (viene marcada en todos y no selecciona nada; para seleccionar equipos es la casilla de la izquierda): si está marcada, al crear el equipo se crea también su colección («Nombre Tickets», con la regla de equipo, casa y fuera) y se enlaza al equipo. Sin colección, sus partidos solo se crean si el rival tiene colección. La foto y el texto de la colección se ponen después en Shopify.</div>
@@ -293,30 +306,34 @@
 <div class="container" style="max-width:1500px">
   <div class="card">
     <p class="card-title">✅ Eventos nuevos pendientes de aprobar</p>
-    <div class="tip">La sincronización de proveedores (GitHub Actions, modo «escribir») crea los eventos nuevos en <b>borrador</b> con la etiqueta <b>pendiente-aprobacion</b>. Aquí las revisas.<br>
-    <b>Aprobar</b>: el evento pasa a activo y se publica en la tienda online, con la plantilla de siempre y el botón al proveedor (hasta el lanzamiento).<br>
-    <b>Añadir a colección</b>: escribe parte del nombre (p. ej. la liga), elige de la lista y pulsa ＋. Se añade al momento, aunque el evento aún no esté aprobado.<br>
-    <b>Competición</b>: si la sincronización no ha podido averiguarla, elígela de la lista y pulsa ✔. Un evento sin competición no se puede aprobar.<br>
-    <b>Rechazar</b>: el evento se archiva con la etiqueta <b>rechazada</b> y la sincronización no la vuelve a proponer. Se puede recuperar desde el admin de Shopify quitándole la etiqueta.</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-      <button class="btn-secondary" id="ap-load-btn" onclick="apLoad()">🔄 Cargar pendientes</button>
-      <button class="btn-primary" id="ap-ok-btn" onclick="apApply('aprobar')" disabled>✅ Aprobar seleccionados</button>
-      <button class="btn-secondary" id="ap-ko-btn" onclick="apApply('rechazar')" disabled>🚫 Rechazar seleccionados</button>
-      <button class="btn-secondary" id="ap-all-btn" onclick="apTodas()" disabled>☑️ Seleccionar todos</button>
-      <span id="ap-nsel" style="font-size:13px;color:#6e6e73;align-self:center"></span>
+    <div class="tip"><b>1.</b> Busca con los filtros de la caja gris: solo cambian lo que ves. <b>2.</b> Marca eventos: aparece la caja naranja con lo que puedes hacer con ellos.<br>
+    <b>Aprobar</b> publica el evento en la web. <b>Rechazar</b> lo archiva y no se vuelve a proponer (se recupera en Shopify quitándole la etiqueta «rechazada»). Un evento <b>sin competición</b> no se puede aprobar.</div>
+    <div class="zona zona-ver">
+      <div class="zona-tit">🔍 1. Qué quieres ver <span>(filtros: no cambian nada)</span></div>
+      <div class="zona-fila">
+        <button class="btn-secondary" id="ap-load-btn" onclick="apLoad()">🔄 Cargar pendientes</button>
+        <select id="ap-fcomp" onchange="apRender()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
+        <select id="ap-fprov" onchange="apRender()"><option value="">Todos los proveedores</option><option value="Ticombo">Los que tiene Ticombo</option><option value="FTA Tickets">Los que tiene FTA Tickets</option></select>
+        <select id="ap-fentradas" onchange="apRender()"><option value="">Entradas: todos</option><option value="con">Con entradas</option><option value="sin">⚠️ Sin entradas</option><option value="norev">Sin revisar</option></select>
+        <input id="ap-fequipo" placeholder="Filtrar por equipo…" oninput="apRender()" style="min-width:180px">
+        <button class="btn-secondary btn-sm" onclick="apQuitarFiltros()">✕ Quitar filtros</button>
+      </div>
+      <div class="zona-fila" style="margin-top:10px">
+        <button class="btn-secondary" id="ap-all-btn" onclick="apTodas()" disabled>☑️ Seleccionar todos los que se ven</button>
+        <span id="ap-nsel" style="font-size:13px;color:#6e6e73"></span>
+      </div>
     </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
-      <select id="ap-fcomp" onchange="apRender()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
-      <input id="ap-fequipo" placeholder="Filtrar por equipo…" oninput="apRender()" style="min-width:220px">
-      <select id="ap-fentradas" onchange="apRender()"><option value="">Entradas: todos</option><option value="con">Con entradas</option><option value="sin">⚠️ Sin entradas</option><option value="norev">Sin revisar</option></select>
-      <select id="ap-fprov" onchange="apRender()"><option value="">Todos los proveedores</option><option>Ticombo</option><option>FTA Tickets</option></select>
-      <span style="font-size:12px;color:#6e6e73">«Seleccionar todos» marca solo los que se ven con el filtro.</span>
-    </div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
-      <span style="font-size:13px">🏆 Competición para los seleccionados:</span>
-      <select id="ap-bcomp" onchange="apButtons()" style="min-width:240px"><option value="">— Elige —</option></select>
-      <button class="btn-primary" id="ap-bcomp-btn" onclick="apCompBloque()" disabled>Poner competición</button>
-      <span style="font-size:12px;color:#6e6e73">Solo rellena los que no tienen; los que ya tienen no se tocan.</span>
+    <div class="zona zona-hacer" id="ap-zona" style="display:none">
+      <div class="zona-tit">✏️ 2. Qué hacer con los <b id="ap-zona-n"></b> <span>(esto sí cambia los eventos)</span></div>
+      <div class="zona-fila">
+        <button class="btn-primary" id="ap-ok-btn" onclick="apApply('aprobar')" disabled>✅ Aprobar</button>
+        <button class="btn-secondary" id="ap-ko-btn" onclick="apApply('rechazar')" disabled>🚫 Rechazar</button>
+      </div>
+      <div class="zona-fila" id="ap-zona-comp" style="margin-top:10px">
+        <span style="font-size:13px">⚠️ <b id="ap-zona-sinc"></b> sin competición. Ponles esta:</span>
+        <select id="ap-bcomp" onchange="apButtons()" style="min-width:240px"><option value="">— Elige competición —</option></select>
+        <button class="btn-secondary" id="ap-bcomp-btn" onclick="apCompBloque()" disabled>🏆 Poner competición</button>
+      </div>
     </div>
     <div id="ap-progress" style="margin-top:14px;font-size:13px"></div>
     <datalist id="ap-cols"></datalist>
@@ -1540,7 +1557,7 @@ function apRellenarComps() {
 function apRender() {
   apRellenarComps();
   const bs = document.getElementById('ap-bcomp');
-  if (bs && bs.options.length <= 1 && apComps) bs.innerHTML = '<option value="">— Elige —</option>' + apComps.map(c => `<option value="${mgEsc(c.id)}">${mgEsc(c.name)}</option>`).join('');
+  if (bs && bs.options.length <= 1 && apComps) bs.innerHTML = '<option value="">— Elige competición —</option>' + apComps.map(c => `<option value="${mgEsc(c.id)}">${mgEsc(c.name)}</option>`).join('');
   const vis = apFiltradas();
   const store = cleanField('shop-store').replace('.myshopify.com', '');
   document.getElementById('ap-table').innerHTML = !apRows.length ? '' :
@@ -1559,12 +1576,18 @@ function apButtons() {
   const n = document.querySelectorAll('.ap-chk:checked').length, tot = document.querySelectorAll('.ap-chk').length;
   document.getElementById('ap-ok-btn').disabled = !n; document.getElementById('ap-ko-btn').disabled = !n;
   const all = document.getElementById('ap-all-btn'); all.disabled = !tot;
-  all.textContent = tot && n === tot ? '☐ Quitar selección' : '☑️ Seleccionar todos';
+  all.textContent = tot && n === tot ? '☐ Quitar selección' : '☑️ Seleccionar todos los que se ven';
   const sinC = apSeleccion().filter(r => !r.comp).length, bc = document.getElementById('ap-bcomp-btn');
-  bc.disabled = !sinC || !document.getElementById('ap-bcomp').value; bc.textContent = sinC ? `Poner competición (${sinC})` : 'Poner competición';
+  bc.disabled = !sinC || !document.getElementById('ap-bcomp').value; bc.textContent = sinC ? `🏆 Poner competición a ${sinC}` : '🏆 Poner competición';
+  document.getElementById('ap-zona').style.display = n ? '' : 'none';
+  document.getElementById('ap-zona-comp').style.display = sinC ? '' : 'none';
+  document.getElementById('ap-zona-n').textContent = n === 1 ? '1 seleccionado' : `${n} seleccionados`;
+  document.getElementById('ap-zona-sinc').textContent = sinC === 1 ? '1 está' : `${sinC} están`;
+  document.getElementById('ap-ok-btn').textContent = `✅ Aprobar ${n}`; document.getElementById('ap-ko-btn').textContent = `🚫 Rechazar ${n}`;
   const h = document.getElementById('ap-chk-all'); if (h) h.checked = !!tot && n === tot;
   document.getElementById('ap-nsel').textContent = tot ? `${n} de ${tot} seleccionados${tot < apRows.length ? ` (se ven ${tot} de ${apRows.length})` : ''}` : (apRows.length ? 'Ninguno con este filtro' : '');
 }
+function apQuitarFiltros() { ['ap-fcomp', 'ap-fprov', 'ap-fentradas', 'ap-fequipo'].forEach(x => { document.getElementById(x).value = ''; }); apRender(); }
 function apSeleccion() { return [...document.querySelectorAll('.ap-chk:checked')].map(c => apRows[+c.dataset.i]); }
 // Competición en bloque (23 dic): rellena los seleccionados que no tienen, de 12 en 12 (2 campos por evento, máx. 25).
 async function apCompBloque() {
@@ -1739,6 +1762,7 @@ function cfRender() {
   if (cfCola) h += Object.entries(cfCola).map(([k, x]) => x.total ? `📦 ${CF_PROV[k] || k}: quedan ${x.total} cambios esperando turno${x.comps.length ? ` (${x.comps.slice(0, 5).map(([n, c]) => `${mgEsc(n)} ${c}`).join(', ')}${x.comps.length > 5 ? '…' : ''})` : ''}` : `📦 ${CF_PROV[k] || k}: no queda nada esperando turno`).join('<br>');
   document.getElementById('cf-estado').innerHTML = h;
   document.getElementById('cf-btn').disabled = false;
+  document.getElementById('cf-aviso').textContent = espera.length ? `· ⏳ pedido: ${cfPet.competicion?.name || 'todas las competiciones'}` : '· pulsa para abrir';
   document.getElementById('cf-btn').textContent = espera.length ? '⚡ Cambiar la petición' : '⚡ Cargar todo esta noche';
   document.getElementById('cf-no').style.display = espera.length ? '' : 'none';
 }
@@ -1919,6 +1943,7 @@ function peRenderEquipos() {
 function peBotonMasivo() {
   const n = [...peSel].filter(i => peData?.equipos[i] && !peHechoEq(peData.equipos[i])).length;
   const b = document.getElementById('pe-masivo'); if (b) { b.disabled = !n; b.textContent = `Aplicar a los seleccionados (${n})`; }
+  document.getElementById('pe-zona').style.display = n ? '' : 'none';
 }
 // Sin volver a pintar la tabla, para no perder lo que hayas cambiado en nombres o códigos.
 function peSelUno(i, on) { on ? peSel.add(i) : peSel.delete(i); peBotonMasivo(); }
