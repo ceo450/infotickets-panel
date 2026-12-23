@@ -1750,8 +1750,8 @@ function peRenderEquipos() {
       return `<tr${par ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><input type="checkbox" class="pe-chk" data-i="${i}" ${peSel.has(i) ? 'checked' : ''} onchange="peSelUno(${i}, this.checked)"> <b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}${par ? `<br><span style="font-size:11px;color:#b45309">⚠️ ¿Es ${mgEsc(par.name)} (${par.codigo})?</span>` : ''}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
         <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" placeholder="Escribe el equipo…" value="${par ? mgEsc(`${par.name} — ${par.codigo}`) : ''}" style="width:190px"> <button class="btn-secondary btn-sm" onclick="peAlias(${i})">✔</button></td>
         <td style="white-space:nowrap"><input id="pe-en-${i}" value="${mgEsc(peLimpio(q.nombre))}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(q.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
-          <select id="pe-es-${i}"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>
-          <input id="pe-ep-${i}" value="${mgEsc(q.pais)}" style="width:38px" maxlength="2">
+          <select id="pe-es-${i}" onchange="peAjustarCodigo(${i})"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>
+          <input id="pe-ep-${i}" value="${mgEsc(q.pais)}" placeholder="país" oninput="peAjustarCodigo(${i})" style="width:42px;text-transform:uppercase${q.pais ? '' : ';border:2px solid #f59e0b'}" maxlength="2" title="País en 2 letras (BR, AR, ES…)">
           <label title="Crear también su colección" style="font-size:12px"><input type="checkbox" id="pe-ecol-${i}" checked> 📁</label>
           <button class="btn-primary btn-sm" onclick="peCrear(${i})">➕ Crear</button></td></tr>`;
     }).join('')}</tbody></table></div>${rows.length > 300 ? `<div class="tip">Se muestran 300 de ${rows.length}: usa el filtro.</div>` : ''}`;
@@ -1829,6 +1829,14 @@ async function peCrearColeccion(participantId, nombre) {
   } catch (e) { pePubOnline = pePubOnline || null; pub = ' (sin publicar: publícala en Shopify)'; }
   return `colección /collections/${col.handle}${pub}`;
 }
+// El código sigue al país y al sexo de la fila (23 dic): si pones BR, VILMAXX1 pasa a VILMABR1.
+function peAjustarCodigo(i) {
+  const c = document.getElementById('pe-ec-' + i), pais = document.getElementById('pe-ep-' + i).value.trim().toUpperCase(), sexo = document.getElementById('pe-es-' + i).value;
+  const v = c.value.trim().toUpperCase(); if (!/^[A-Z]{3}[MF][ABC][A-Z]{2}\d$/.test(v)) return;
+  const base = v.slice(0, 3) + sexo + v[4] + (/^[A-Z]{2}$/.test(pais) ? pais : 'XX');
+  const usados = new Set(peParts.map(p => p.codigo));
+  c.value = base + ([1, 2, 3, 4, 5, 6, 7, 8, 9].find(n => !usados.has(base + n)) || 9);
+}
 async function peCrear(i, dato) {
   const q = peData.equipos[i], masivo = !!dato;
   const v = k => (dato ? dato[k] : document.getElementById({ name: 'pe-en-', codigo: 'pe-ec-', sexo: 'pe-es-', pais: 'pe-ep-' }[k] + i).value) || '';
@@ -1837,6 +1845,8 @@ async function peCrear(i, dato) {
   let codigo = v('codigo').trim().toUpperCase();
   if (!name) { peLog(`⚠️ ${q.nombre}: falta el nombre`); return false; }
   if (!/^[A-Z]{3}[MF][ABC][A-Z]{2}\d$/.test(codigo)) { peLog(`⚠️ ${q.nombre}: el código debe tener 8 caracteres (3 letras + M/F + A/B/C + país + número), p. ej. WERMADE1`); return false; }
+  if (!/^[A-Z]{2}$/.test(pais) || pais === 'XX') { peLog(`⚠️ ${q.nombre}: falta el país (2 letras, p. ej. BR). No se ha creado.`); if (!masivo) alert(`${q.nombre}: falta el país (2 letras, p. ej. BR).`); return false; }
+  if (codigo.slice(5, 7) !== pais) { peLog(`⚠️ ${q.nombre}: el código (${codigo}) no casa con el país ${pais}. No se ha creado.`); if (!masivo) alert(`${q.nombre}: el código ${codigo} no casa con el país ${pais}.`); return false; }
   if (codigo[3] !== sexo) { peLog(`⚠️ ${q.nombre}: la 4.ª letra del código (${codigo[3]}) no casa con el sexo (${sexo})`); return false; }
   if (peParts.some(p => p.codigo === codigo)) {
     // En masivo, si dos equipos salen con el mismo código, al segundo se le da el siguiente número libre.
