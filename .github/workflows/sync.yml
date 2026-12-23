@@ -120,7 +120,7 @@ jobs:
   diario:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180   # con margen para «Cargar todo esta noche»
     defaults:
       run:
         working-directory: sync
@@ -147,7 +147,7 @@ jobs:
       - name: FTA
         id: fta
         continue-on-error: true
-        run: node run.mjs --proveedor fta --escribir --max "$DIARIO_MAX"
+        run: node run.mjs --proveedor fta --escribir --noche --max "$DIARIO_MAX"
       - name: Guardar el informe de FTA
         if: always()
         uses: actions/upload-artifact@v4
@@ -163,7 +163,7 @@ jobs:
       - name: Ticombo
         id: ticombo
         continue-on-error: true
-        run: node run.mjs --proveedor ticombo --escribir --max "$DIARIO_MAX"
+        run: node run.mjs --proveedor ticombo --escribir --noche --max "$DIARIO_MAX"
       - name: Precios y entradas de Ticombo (pendientes, próximos 14 días y 400 activos por turnos)
         id: precios
         continue-on-error: true

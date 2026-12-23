@@ -15,6 +15,7 @@ import { resolverCiudades } from './ciudades.mjs';
 import { norm } from './participants.mjs';
 import { paisPermitido } from './paises.mjs';
 import { mapaAlias } from './normalizar.mjs';
+import { repartir } from './forzada.mjs';
 
 export const ETIQUETA_PENDIENTE = 'pendiente-aprobacion';
 export const ETIQUETA_RECHAZADA = 'rechazada';
@@ -87,7 +88,7 @@ export function cambiosFicha(row, { supplier, productos, mapaComp }) {
   }
   // Cuando no hay cambio de fecha pero el proveedor da una hora distinta, no se toca: la hora la confirma Miquel.
   const accion = row.accion === 'sin cambios' ? 'rellenar' : row.accion;
-  return set.length ? { productId: pr.id, title: pr.title, accion, set, antes } : null;
+  return set.length ? { productId: pr.id, title: pr.title, accion, compId: pr.competition || competicionDe(ev, mapaComp)?.id || null, set, antes } : null;
 }
 
 // Ficha nueva (borrador pendiente de aprobación).
@@ -124,7 +125,7 @@ export function fichaNueva(row, { supplier, porCodigo, mapaComp, ciudadDe = () =
     ['suppliers', 'active', 'list.metaobject_reference', JSON.stringify([supplier.id])],
   ].filter(x => x[3] !== '').map(([namespace, key, type, value]) => ({ namespace, key, type, value }));
   return {
-    accion: 'crear', sku: pr.sku, matchKey: pr.matchKey,
+    accion: 'crear', compId: comp?.id || null, sku: pr.sku, matchKey: pr.matchKey,
     product: {
       title: titulo, handle: `${slug(pr.title)}-tickets`, status: 'DRAFT', vendor: 'Infotickets', productType: 'Tickets',
       tags: ['Tickets', ETIQUETA_PENDIENTE, `sync-${supplier.handle}`, ...(ev.time ? [] : ['hora-por-confirmar']), ...(comp ? [] : [ETIQUETA_SIN_COMPETICION])],
@@ -141,7 +142,7 @@ export function fichaNueva(row, { supplier, porCodigo, mapaComp, ciudadDe = () =
 }
 
 // Prepara la lista de operaciones aplicando los topes. No escribe nada.
-export function preparar(rows, { supplier, products, participants, competiciones = [], ciudades = [], lanzado = false, max = 50, maxBajasPct = 10 }) {
+export function preparar(rows, { supplier, products, participants, competiciones = [], ciudades = [], lanzado = false, max = 50, maxBajasPct = 10, forzada = null }) {
   const ciudadDe = resolverCiudades(ciudades);
   const productos = new Map(products.map(p => [p.id, p]));
   const mapaComp = mapaAlias(competiciones);
@@ -159,12 +160,11 @@ export function preparar(rows, { supplier, products, participants, competiciones
   const ops = [];
   for (const r of usar) { const c = cambiosFicha(r, { supplier, productos, mapaComp }); if (c) ops.push(c); }
   for (const r of rows.filter(r => r.accion === 'crear')) ops.push(fichaNueva(r, { supplier, porCodigo, mapaComp, ciudadDe, lanzado }));
-  if (ops.length > max) {
-    avisos.push(`Tope de ${max} cambios por ejecución: se aplican ${max} de ${ops.length}. El resto entra en la siguiente ejecución.`);
-    // Primero lo automático (precios y enlaces de fichas que ya están a la venta), después las fichas nuevas.
-    return { ops: ops.slice(0, max), pendientes: ops.length - max, avisos };
-  }
-  return { ops, pendientes: 0, avisos };
+  // Primero lo automático (precios y enlaces de fichas que ya están a la venta), después las fichas nuevas.
+  const rep = repartir(ops, max, forzada);
+  if (forzada) avisos.push(`Carga forzada desde el panel (${forzada.nombre}): entra entera, sin el tope diario`);
+  if (rep.resto.length) avisos.push(`Tope de ${max} cambios por ejecución: se aplican ${rep.ops.length} de ${ops.length}. El resto entra en la siguiente ejecución.`);
+  return { ops: rep.ops, pendientes: rep.resto.length, resto: rep.resto, quedanForzadas: rep.quedanForzadas, avisos };
 }
 
 // Aplica las operaciones. gql: función (query, variables) → data. Devuelve { hechas, errores, deshacer }.

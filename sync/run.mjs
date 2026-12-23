@@ -22,6 +22,7 @@ import * as impact from './suppliers/impact.mjs';
 import * as ticombo from './suppliers/ticombo.mjs';
 import { preparar, aplicar, revertir } from './lib/escritura.mjs';
 import { pendientes, guardarPendientes } from './lib/pendientes.mjs';
+import { forzadaPara, leerPeticion, cerrarPeticion, guardarCola } from './lib/forzada.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -313,10 +314,16 @@ function escribirResultado(res, prep) {
     if (opt('datos')) throw new Error('--escribir no se puede usar con --datos (datos simulados)');
     const competiciones = await shopify.loadCompetitions();
     const ciudades = await shopify.loadCities();
-    const prep = preparar(rows, { supplier, products, participants, competiciones, ciudades, lanzado: LANZADO, max: +opt('max', 50) || 50 });
+    // Solo la carga de la noche (--noche) atiende la petición «Cargar todo esta noche» del panel.
+    const peticion = opt('noche') ? await leerPeticion(shopify.gql) : null, forzada = forzadaPara(peticion, proveedor);
+    const prep = preparar(rows, { forzada, supplier, products, participants, competiciones, ciudades, lanzado: LANZADO, max: +opt('max', 50) || 50 });
     console.log(`Escribiendo ${prep.ops.length} cambios en Shopify…`);
     const res = await aplicar(prep.ops, { gql: shopify.gql, log: console.log });
     escribirResultado(res, prep);
+    try {
+      await guardarCola(shopify.gql, proveedor, prep.resto, new Map(competiciones.map(c => [c.id, c.name])), meta.generado);
+      if (forzada) await cerrarPeticion(shopify.gql, proveedor, peticion.pedida, { fecha: new Date().toISOString(), cambios: res.hechas.length, nuevas: res.hechas.filter(h => h.accion === 'crear').length, errores: res.errores.length, quedan: prep.quedanForzadas });
+    } catch (e) { console.log('::warning::No se pudo apuntar el resultado para el panel: ' + e.message.slice(0, 300)); }
   }
 })().catch(e => {
   console.error('❌ ' + e.message);

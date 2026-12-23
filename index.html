@@ -127,6 +127,7 @@
   <div class="nav-tab" onclick="showPage('aprobar')" id="tab-aprobar">✅ Aprobar</div>
   <div class="nav-tab" onclick="showPage('paises'); paLoad()" id="tab-paises">🌍 Países</div>
   <div class="nav-tab" onclick="showPage('pendientes'); peLoad()" id="tab-pendientes">🧩 Pendientes</div>
+  <a class="nav-tab" id="tab-claude" href="https://claude.ai/project/01a1da7f-de98-7727-b70c-62183ec1774b" target="_blank" rel="noopener" title="Abre en otra pestaña el proyecto Página de Producto de Claude, con tu usuario" style="text-decoration:none;margin-left:auto;background:#d97757;color:#fff;border-radius:999px;padding:6px 14px;white-space:nowrap">💬 Preguntar a Claude</a>
 </header>
 <!-- PAGE: PANEL -->
 <div class="page active" id="page-panel">
@@ -243,6 +244,17 @@
 <!-- PAGE: PENDIENTES (21 dic): competiciones que no trabajas y equipos que faltan -->
 <div class="page" id="page-pendientes">
 <div class="container" style="max-width:1500px">
+  <div class="card" id="cf-card">
+    <p class="card-title">⚡ Cargar todo esta noche</p>
+    <div class="tip">Cada noche entran como mucho 150 cambios por proveedor. Si quieres una competición <b>entera de golpe</b>, pídela aquí antes de ir a dormir: la próxima carga la mete completa, sin ese tope. Todo entra en <b>✅ Aprobar</b>; no se publica nada solo. Vale para una sola vez.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <select id="cf-comp" style="min-width:260px"><option value="">Todas las competiciones</option></select>
+      <select id="cf-prov"><option value="fta,ticombo">Los dos proveedores</option><option value="ticombo">Ticombo</option><option value="fta">FTA Tickets</option></select>
+      <button class="btn-primary" id="cf-btn" onclick="cfPedir(this)" disabled>⚡ Cargar todo esta noche</button>
+      <button class="btn-secondary" id="cf-no" onclick="cfCancelar(this)" style="display:none">✕ Cancelar petición</button>
+    </div>
+    <div id="cf-estado" style="margin-top:10px;font-size:13px"></div>
+  </div>
   <div class="card">
     <p class="card-title">🧩 Lo que la sincronización deja fuera o sin crear</p>
     <div class="tip">Sale de la última sincronización de cada proveedor, Ticombo y FTA (también en modo prueba). Los cambios se ven en la <b>siguiente</b> sincronización.<br>
@@ -1681,9 +1693,11 @@ async function peLoad(forzar) {
   const est = document.getElementById('pe-estado');
   try {
     est.textContent = '⏳ Leyendo los pendientes…';
-    const d = await mgGQL(`{ shop { id ${Object.entries(PE_KEYS).map(([a, k]) => `${a}: metafield(namespace:"sync", key:"${k}"){ value }`).join(' ')} espera: metafield(namespace:"sync", key:"competiciones_en_espera"){ value } } }`);
+    const d = await mgGQL(`{ shop { id ${Object.entries(PE_KEYS).map(([a, k]) => `${a}: metafield(namespace:"sync", key:"${k}"){ value }`).join(' ')} espera: metafield(namespace:"sync", key:"competiciones_en_espera"){ value } carga: metafield(namespace:"sync", key:"carga_forzada"){ value } cola: metafield(namespace:"sync", key:"cola"){ value } } }`);
     peShopId = d.shop.id;
     try { peEspera = new Set(JSON.parse(d.shop.espera?.value || '[]')); } catch (e) { peEspera = new Set(); }
+    try { cfPet = JSON.parse(d.shop.carga?.value || 'null'); } catch (e) { cfPet = null; }
+    try { cfCola = JSON.parse(d.shop.cola?.value || 'null'); } catch (e) { cfCola = null; }
     const listas = Object.keys(PE_KEYS).filter(a => d.shop[a]).map(a => JSON.parse(d.shop[a].value));
     if (!listas.length) { est.textContent = 'Aún no hay pendientes: lanza la sincronización (modo prueba) en GitHub Actions.'; return; }
     peData = peJuntar(listas);
@@ -1701,9 +1715,47 @@ async function peLoad(forzar) {
     await apLoadCols().catch(() => {});
     est.innerHTML = `Última lectura: ${listas.map(l => `${mgEsc(l.proveedor)}, ${new Date(l.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`).join(' · ')} · ${peParts.length} participantes · ${peComps.length} competiciones en la lista`;
     peSel = new Set(); const fc = document.getElementById('pe-fcomp'); if (fc) fc.innerHTML = '<option value="">Todas las competiciones</option>';
+    cfRender();
     ['pe-comps', 'pe-equipos'].forEach(x => { document.getElementById(x).innerHTML = ''; });
     peRenderComps(); peRenderEquipos();
   } catch (e) { est.textContent = '❌ ' + e.message; }
+}
+// ── CARGAR TODO ESTA NOCHE (23 dic, idea de Miquel) ──
+// Solo deja la petición apuntada en la tienda (sync.carga_forzada); la carga de la noche la lee (sync/lib/forzada.mjs).
+let cfPet = null, cfCola = null;
+const CF_PROV = { fta: 'FTA Tickets', ticombo: 'Ticombo' };
+function cfRender() {
+  const s = document.getElementById('cf-comp'), v = s.value;
+  s.innerHTML = '<option value="">Todas las competiciones</option>' + peComps.filter(c => c.activa).sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${mgEsc(c.id)}">${mgEsc(c.name)}</option>`).join('');
+  s.value = [...s.options].some(o => o.value === v) ? v : '';
+  const ps = Object.entries(cfPet?.proveedores || {}), espera = ps.filter(([, x]) => x === 'pendiente');
+  const cuando = f => new Date(f).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  let h = '';
+  if (cfPet) {
+    const que = mgEsc(cfPet.competicion?.name || 'todas las competiciones');
+    h += espera.length ? `<b style="color:#b45309">⏳ Apuntado para la próxima carga: ${que}</b> · ${espera.map(([k]) => CF_PROV[k]).join(' y ')} · pedido el ${cuando(cfPet.pedida)}. Suele estar hecho por la mañana.<br>` : '';
+    h += ps.filter(([, x]) => x && x !== 'pendiente').map(([k, x]) => `✅ ${CF_PROV[k]} (${que}): ${x.nuevas} eventos nuevos y ${x.cambios - x.nuevas} actualizados, ${cuando(x.fecha)}${x.errores ? ` · ⚠️ ${x.errores} con error` : ''}<br>`).join('');
+  }
+  if (cfCola) h += Object.entries(cfCola).map(([k, x]) => x.total ? `📦 ${CF_PROV[k] || k}: quedan ${x.total} cambios esperando turno${x.comps.length ? ` (${x.comps.slice(0, 5).map(([n, c]) => `${mgEsc(n)} ${c}`).join(', ')}${x.comps.length > 5 ? '…' : ''})` : ''}` : `📦 ${CF_PROV[k] || k}: no queda nada esperando turno`).join('<br>');
+  document.getElementById('cf-estado').innerHTML = h;
+  document.getElementById('cf-btn').disabled = false;
+  document.getElementById('cf-btn').textContent = espera.length ? '⚡ Cambiar la petición' : '⚡ Cargar todo esta noche';
+  document.getElementById('cf-no').style.display = espera.length ? '' : 'none';
+}
+async function cfGuardar(p) {
+  const d = await mgGQL(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ field message } } }`, { m: [{ ownerId: peShopId, namespace: 'sync', key: 'carga_forzada', type: 'json', value: JSON.stringify(p) }] });
+  const e = d.metafieldsSet.userErrors; if (e.length) throw new Error(e.map(x => x.message).join('; '));
+  cfPet = p;
+}
+async function cfPedir(btn) {
+  const c = peComps.find(x => x.id === document.getElementById('cf-comp').value), provs = document.getElementById('cf-prov').value.split(',');
+  if (!confirm(`La próxima carga nocturna meterá ENTERO: ${c ? c.name : 'todas las competiciones'} (${provs.map(k => CF_PROV[k]).join(' y ')}). Los eventos nuevos quedarán en ✅ Aprobar. ¿Seguir?`)) return;
+  const ok = await peUnaVez('cf', btn, async () => { await cfGuardar({ pedida: new Date().toISOString(), competicion: c ? { id: c.id, name: c.name } : null, proveedores: Object.fromEntries(provs.map(k => [k, 'pendiente'])) }); return true; }, 'Cargar todo');
+  cfRender(); if (!ok) document.getElementById('cf-estado').textContent = '❌ No se ha podido apuntar. Vuelve a probar.';
+}
+async function cfCancelar(btn) {
+  const ok = await peUnaVez('cf', btn, async () => { await cfGuardar({ pedida: new Date().toISOString(), competicion: null, proveedores: {} }); return true; }, 'Cancelar');
+  cfRender(); if (!ok) document.getElementById('cf-estado').textContent = '❌ No se ha podido cancelar. Vuelve a probar.';
 }
 // Coloca las columnas fijas justo donde acaba la anterior (medido, no calculado a ojo).
 function peFijar(id) {
