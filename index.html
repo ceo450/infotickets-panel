@@ -1754,8 +1754,10 @@ function peDatos(q) { const [nombre, ciudad, c1, c2] = (peEq || {})[peNorm(q.nom
 // Colección que ya existe en la tienda para un equipo que falta (23 dic: «Montpellier HSC Tickets»): solo entre las que
 // no son de otro equipo, por palabras enteras y la más parecida. Sale puesta en la fila y se puede cambiar o vaciar.
 let peLibres = null;
+// Colecciones de ciudad: nunca son de un equipo (23 dic: Barcelona SC de Ecuador cogió la de la ciudad de Barcelona).
+const PE_CIUDADES = new Set(['medellin', 'rosario', 'bogota', 'barcelona', 'morelia', 'buenos aires', 'santiago de chile', 'alajuela', 'rio de janeiro', 'valencia', 'vigo', 'bilbao', 'madrid', 'munich', 'sevilla', 'seville', 'dortmund', 'turin', 'gelsenkirchen', 'paris', 'london', 'manchester', 'milan', 'porto', 'lyon', 'glasgow', 'liverpool', 'birmingham', 'rome', 'roma', 'naples', 'berlin', 'hamburg', 'lisbon', 'amsterdam', 'istanbul', 'monterrey', 'guadalajara', 'cali', 'quito', 'guayaquil', 'lima', 'montevideo', 'asuncion', 'sao paulo', 'la plata', 'cordoba', 'mendoza']);
 function peColEquipo(q, nombre) {
-  if (!peLibres) { const us = new Set(peParts.map(p => p.col).filter(Boolean)); peLibres = (apCols || []).filter(c => !us.has(c.id) && /tickets?\s*$/i.test(c.title)).map(c => ({ c, k: peNucleo(c.title.replace(/tickets?\s*$/i, '')) })).filter(x => x.k.length >= 4); }
+  if (!peLibres) { const us = new Set(peParts.map(p => p.col).filter(Boolean)); peLibres = (apCols || []).filter(c => !us.has(c.id) && !PE_CIUDADES.has(peNorm(c.title.replace(/tickets?\s*$/i, ''))) && /tickets?\s*$/i.test(c.title)).map(c => ({ c, k: peNucleo(c.title.replace(/tickets?\s*$/i, '')) })).filter(x => x.k.length >= 4); }
   const fem = s => /\b(women|fem|femenino|femeni|femenina|feminines|ladies|w)\b/.test(peNorm(s));
   let mejor = null, nota = 0;
   for (const n of [nombre, q.nombre].map(peNucleo).filter(x => x.length >= 4)) for (const { c, k } of peLibres) {
