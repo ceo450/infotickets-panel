@@ -43,3 +43,8 @@ test('pendientes: ciudad donde juega en casa el equipo que falta', () => {
   const p = pendientes([{ accion: 'revisar', evento: ev, faltan: ['Equipo X', 'Y'] }], { proveedor: 'T' });
   assert.deepEqual(p.equipos.map(q => q.ciudad), ['Dresden', undefined]);
 });
+test('pendientes: los borradores que ya están en Aprobar van con su competición', () => {
+  const row = (accion, ficha) => ({ accion, ficha, propuesta: {}, evento: { competicion: 'Liga Z', home: 'a', away: 'b' } });
+  const p = pendientes([row('sin cambios', { id: 'gid://shopify/Product/77', status: 'DRAFT' }), row('sin cambios', { id: 'gid://shopify/Product/78', status: 'ACTIVE' }), row('crear')], { proveedor: 'T', lista: [] });
+  assert.deepEqual([p.competiciones[0].partidos, p.competiciones[0].fichas], [3, [77]]);
+});

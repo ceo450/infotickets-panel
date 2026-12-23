@@ -29,7 +29,8 @@ export function pendientes(rows, { proveedor, ejecucion, fecha, lista = null }) 
     }
     if (lista && e.competicion && (r.ficha || r.propuesta) && ['crear', 'enriquecer', 'actualizar', 'sin cambios'].includes(r.accion) && !buscarCompeticion(lista, e.competicion)) {
       const k = 'eq|' + e.competicion;
-      const c = comps.get(k) || { nombre: e.competicion, partidos: 0, paises: new Map(), ejemplos: [], conEquipos: true };
+      const c = comps.get(k) || { nombre: e.competicion, partidos: 0, paises: new Map(), ejemplos: [], conEquipos: true, fichas: [] };
+      if (r.ficha?.status === 'DRAFT') c.fichas.push(+String(r.ficha.id).split('/').pop()); // borradores que ya están en Aprobar: el panel les pone la competición al momento
       c.partidos++; inc(c.paises, e.country || (String(r.local || '').match(/\([A-Z]{3}[MF][ABC]([A-Z]{2})\d\)$/) || [])[1]);
       if (c.ejemplos.length < 4) c.ejemplos.push(ejemplo(e));
       comps.set(k, c);
@@ -47,7 +48,7 @@ export function pendientes(rows, { proveedor, ejecucion, fecha, lista = null }) 
   }
   return {
     proveedor, ejecucion, fecha,
-    competiciones: [...comps.values()].sort((a, b) => !!b.conEquipos - !!a.conEquipos || b.partidos - a.partidos).map(c => ({ ...(c.conEquipos ? { conEquipos: true } : {}), nombre: c.nombre, partidos: c.partidos, pais: top(c.paises, 1)[0] || '', tipo: tipoCompeticion(c.nombre), ejemplos: c.ejemplos })),
+    competiciones: [...comps.values()].sort((a, b) => !!b.conEquipos - !!a.conEquipos || b.partidos - a.partidos).map(c => ({ ...(c.conEquipos ? { conEquipos: true, ...(c.fichas.length ? { fichas: c.fichas } : {}) } : {}), nombre: c.nombre, partidos: c.partidos, pais: top(c.paises, 1)[0] || '', tipo: tipoCompeticion(c.nombre), ejemplos: c.ejemplos })),
     equipos: [...equipos.values()].sort((a, b) => b.partidos - a.partidos).slice(0, 600).map(q => ({ nombre: q.nombre, partidos: q.partidos, pais: top(q.paises, 1)[0] || top(q.otros, 1)[0] || '', sexo: q.femenino ? 'F' : 'M', competiciones: top(q.comps, 3), ejemplos: q.ejemplos, ...(q.ciudades.size ? { ciudad: top(q.ciudades, 1)[0] } : {}) })),
   };
 }

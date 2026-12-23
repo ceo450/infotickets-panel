@@ -103,6 +103,10 @@
   #pe-comps .sheet td:nth-child(4) { min-width: 170px; }
   #pe-comps .sheet td:nth-child(6) input { min-width: 180px !important; width: 180px; }
   /* Filtros (gris) y acciones (naranja) bien separados (23 dic, idea de Miquel) */
+  .pasos { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; color: #aeaeb2; }
+  .pasos div { padding: 6px 12px; border-radius: 999px; background: #f0f0f3; color: #6e6e73; cursor: pointer; }
+  .pasos div.on { background: #e0efff; color: #0058b8; }
+  .aviso-carga { background: #fffbeb; border: 1px solid #f5d27a; border-radius: 10px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; line-height: 1.5; }
   .zona { border-radius: 10px; padding: 12px 14px; margin-top: 12px; }
   .zona-ver { background: #f5f5f7; border: 1px solid #e0e0e5; }
   .zona-hacer { background: #fff4e5; border: 2px solid #f59e0b; }
@@ -251,19 +255,10 @@
 <!-- PAGE: PENDIENTES (21 dic): competiciones que no trabajas y equipos que faltan -->
 <div class="page" id="page-pendientes">
 <div class="container" style="max-width:1500px">
-  <details class="card" id="cf-card">
-    <summary class="card-title" style="cursor:pointer;margin-bottom:0">⚡ Cargar todo esta noche <span id="cf-aviso" style="text-transform:none;letter-spacing:0;font-weight:400"></span></summary><div style="height:12px"></div>
-    <div class="tip">Cada noche entran como mucho 150 cambios por proveedor. Si quieres una competición <b>entera de golpe</b>, pídela aquí antes de ir a dormir: la próxima carga la mete completa, sin ese tope. Todo entra en <b>✅ Aprobar</b>; no se publica nada solo. Vale para una sola vez.</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-      <select id="cf-comp" style="min-width:260px"><option value="">Todas las competiciones</option></select>
-      <select id="cf-prov"><option value="fta,ticombo">Los dos proveedores</option><option value="ticombo">Ticombo</option><option value="fta">FTA Tickets</option></select>
-      <button class="btn-primary" id="cf-btn" onclick="cfPedir(this)" disabled>⚡ Cargar todo esta noche</button>
-      <button class="btn-secondary" id="cf-no" onclick="cfCancelar(this)" style="display:none">✕ Cancelar petición</button>
-    </div>
-    <div id="cf-estado" style="margin-top:10px;font-size:13px"></div>
-  </details>
   <div class="card">
     <p class="card-title">🧩 Lo que la sincronización deja fuera o sin crear</p>
+    <div class="pasos"><div class="on" onclick="irPaso('pe-comps')"><b>1</b> 🏆 Competiciones</div><span>→</span><div class="on" onclick="irPaso('pe-equipos')"><b>2</b> 👥 Equipos</div><span>→</span><div class="on" onclick="irPaso('cf-card')"><b>3</b> ⚡ Cargar</div><span>→</span><div class="" onclick="showPage('aprobar')"><b>4</b> ✅ Aprobar</div></div>
+    <div class="aviso-carga" style="display:none"></div>
     <div class="tip">Sale de la última sincronización de cada proveedor, Ticombo y FTA (también en modo prueba). Los cambios se ven en la <b>siguiente</b> sincronización.<br>
     <b>Cada fila tiene un solo botón azul, que dice lo que va a hacer</b>: si eliges algo en <b>«Es la misma / el mismo que…»</b>, lo de crear se apaga y el botón pone <b>🔗 Es …</b>; si lo dejas vacío, añade o crea uno nuevo.<br>
     <b>Competiciones que no trabajas</b>: las que no están en tu lista de competiciones. Las que llevan ⏸ y un número tienen partidos de equipos que ya tienes.
@@ -278,7 +273,9 @@
       <span id="pe-estado" style="font-size:13px;color:#6e6e73"></span>
     </div>
     <datalist id="pe-parts"></datalist>
-    <h3 style="font-size:15px;margin:18px 0 8px">👥 Equipos que faltan <span id="pe-ne" style="color:#6e6e73;font-weight:400"></span></h3>
+    <h3 style="font-size:15px;margin:18px 0 8px">🏆 Paso 1 · Competiciones <span id="pe-nc" style="color:#6e6e73;font-weight:400"></span></h3>
+    <div id="pe-comps"></div>
+    <h3 style="font-size:15px;margin:26px 0 8px">👥 Paso 2 · Equipos que faltan <span id="pe-ne" style="color:#6e6e73;font-weight:400"></span></h3>
     <div class="zona zona-ver" style="margin:0 0 10px">
       <div class="zona-tit">🔍 1. Qué quieres ver <span>(filtros: no cambian nada)</span></div>
       <div class="zona-fila">
@@ -296,10 +293,19 @@
     <div class="tip" style="margin-bottom:8px">Para crear <b>uno solo</b> no hace falta marcar la casilla: usa el botón azul de su fila. Para crear muchos a la vez: elige la competición, pulsa <b>Seleccionar los que se ven</b> (marca los <b>verdes</b>, que ya los tienes con otro nombre, y los nuevos; no marca los <b>amarillos</b>, que son dudosos), revisa nombres y códigos y pulsa <b>Aplicar a los seleccionados</b>. Los verdes y amarillos ya traen propuesto el equipo en «Es el mismo que…»: si es él, pulsa el botón azul; si no lo es, vacíalo con ✕ y vuelve a ser ➕ Crear.<br>
     <b>Con colección</b> (viene marcada en todos y no selecciona nada; para seleccionar equipos es la casilla de la izquierda): si está marcada, al crear el equipo se crea también su colección («Nombre Tickets», con la regla de equipo, casa y fuera) y se enlaza al equipo. Sin colección, sus partidos solo se crean si el rival tiene colección. La foto y el texto de la colección se ponen después en Shopify.</div>
     <div id="pe-equipos"></div>
-    <h3 style="font-size:15px;margin:26px 0 8px">🏆 Competiciones que no trabajas <span id="pe-nc" style="color:#6e6e73;font-weight:400"></span></h3>
-    <div id="pe-comps"></div>
     <div id="pe-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:200px;overflow:auto;white-space:pre-wrap"></div>
   </div>
+  <details class="card" id="cf-card" open>
+    <summary class="card-title" style="cursor:pointer;margin-bottom:0">⚡ Paso 3 · Cargar todo esta noche <span id="cf-aviso" style="text-transform:none;letter-spacing:0;font-weight:400"></span></summary><div style="height:12px"></div>
+    <div class="tip">Cada noche entran como mucho 150 cambios por proveedor. Si quieres una competición <b>entera de golpe</b>, pídela aquí antes de ir a dormir: la próxima carga la mete completa, sin ese tope. Todo entra en <b>✅ Aprobar</b>; no se publica nada solo. Vale para una sola vez.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <select id="cf-comp" style="min-width:260px"><option value="">Todas las competiciones</option></select>
+      <select id="cf-prov"><option value="fta,ticombo">Los dos proveedores</option><option value="ticombo">Ticombo</option><option value="fta">FTA Tickets</option></select>
+      <button class="btn-primary" id="cf-btn" onclick="cfPedir(this)" disabled>⚡ Cargar todo esta noche</button>
+      <button class="btn-secondary" id="cf-no" onclick="cfCancelar(this)" style="display:none">✕ Cancelar petición</button>
+    </div>
+    <div id="cf-estado" style="margin-top:10px;font-size:13px"></div>
+  </details>
 </div>
 </div>
 <!-- PAGE: APROBAR (Bloque 5, paso 5) -->
@@ -307,6 +313,8 @@
 <div class="container" style="max-width:1500px">
   <div class="card">
     <p class="card-title">✅ Eventos nuevos pendientes de aprobar</p>
+    <div class="pasos"><div class="" onclick="irPaso('pe-comps')"><b>1</b> 🏆 Competiciones</div><span>→</span><div class="" onclick="irPaso('pe-equipos')"><b>2</b> 👥 Equipos</div><span>→</span><div class="" onclick="irPaso('cf-card')"><b>3</b> ⚡ Cargar</div><span>→</span><div class="on" onclick="showPage('aprobar')"><b>4</b> ✅ Aprobar</div></div>
+    <div class="aviso-carga" style="display:none"></div>
     <div class="tip"><b>1.</b> Busca con los filtros de la caja gris: solo cambian lo que ves. <b>2.</b> Marca eventos: aparece la caja naranja con lo que puedes hacer con ellos.<br>
     <b>Aprobar</b> publica el evento en la web. <b>Rechazar</b> lo archiva y no se vuelve a proponer (se recupera en Shopify quitándole la etiqueta «rechazada»). Un evento <b>sin competición</b> no se puede aprobar.</div>
     <div class="zona zona-ver">
@@ -1483,6 +1491,7 @@ async function apLoad() {
     await apLoadComps().catch(e => apLog('⚠️ No se pudo cargar la lista de competiciones: ' + e.message));
     apRender();
     if (out.length) apLoadCols().catch(e => apLog('⚠️ No se pudo cargar la lista de colecciones: ' + e.message));
+    avisoCarga();
     prog.textContent = out.length ? `${out.length} eventos pendientes de aprobar.` : 'No hay eventos pendientes. ✨';
   } catch (e) { prog.innerHTML = `<div class="error-box">❌ ${mgEsc(e.message)}</div>`; }
 }
@@ -1739,7 +1748,7 @@ async function peLoad(forzar) {
     await apLoadCols().catch(() => {}); await peCargarEq();
     est.innerHTML = `Última lectura: ${listas.map(l => `${mgEsc(l.proveedor)}, ${new Date(l.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`).join(' · ')} · ${peParts.length} participantes · ${peComps.length} competiciones en la lista`;
     peLibres = null; peSel = new Set(); const fc = document.getElementById('pe-fcomp'); if (fc) fc.innerHTML = '<option value="">Todas las competiciones</option>';
-    cfRender();
+    cfRender(); avisoCarga();
     ['pe-comps', 'pe-equipos'].forEach(x => { document.getElementById(x).innerHTML = ''; });
     peRenderComps(); peRenderEquipos();
   } catch (e) { est.textContent = '❌ ' + e.message; }
@@ -1829,7 +1838,7 @@ function peRenderComps() {
       return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><b>${mgEsc(c.nombre)}</b><br>${peProv(c.proveedores)}${c.conEquipos ? ` <span class="badge badge-hot" title="Son partidos de equipos que ya tienes. No se pueden aprobar hasta que digas qué competición es">⏸ ${c.partidos === 1 ? '1 partido tuyo espera' : c.partidos + ' partidos tuyos esperan'}</span>` : ''}${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td class="fx fx2">${c.partidos}</td><td class="fx fx3">${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
         <td style="white-space:nowrap">${hecho ? '' : `<select id="pe-ca-${i}" onchange="peModo('c', ${i})" style="max-width:190px"><option value="">— Ninguna, es nueva —</option>${colYa ? `<option value="col" selected>${mgEsc(peNomCol(colYa))}</option>` : ''}${[...peComps].sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${mgEsc(x.id)}"${parecida === x ? ' selected' : ''}>${mgEsc(x.name)}</option>`).join('')}</select>`}</td>
         <td>${hecho ? '' : `<input id="pe-cn-${i}" value="${mgEsc(nombre)}" style="min-width:220px"><br><select id="pe-ct-${i}">${['Liga', 'Copa', 'Internacional'].map(x => `<option${x === c.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select>`}</td>
-        <td class="fxr" style="white-space:nowrap">${hecho ? `✔ ${mgEsc(hecho)}` : `<button class="btn-primary btn-sm" id="pe-cb-${i}" onclick="peCompOk(${i}, this)">✅ Sí</button> <button class="btn-secondary btn-sm" id="pe-cno-${i}" onclick="peUnaVez('c${i}', this, () => peCompeticion(${i}, false))">🚫 No</button> <button class="btn-secondary btn-sm" id="pe-ces-${i}" onclick="peEsperar(${i})">${enEspera ? '↩︎ Quitar espera' : '⏸ En espera'}</button>`}</td></tr>`;
+        <td class="fxr" style="white-space:nowrap">${hecho ? `<div style="white-space:normal;max-width:270px">✔ ${mgEsc(hecho)}</div>` : `<button class="btn-primary btn-sm" id="pe-cb-${i}" onclick="peCompOk(${i}, this)">✅ Sí</button> <button class="btn-secondary btn-sm" id="pe-cno-${i}" onclick="peUnaVez('c${i}', this, () => peCompeticion(${i}, false))">🚫 No</button> <button class="btn-secondary btn-sm" id="pe-ces-${i}" onclick="peEsperar(${i})">${enEspera ? '↩︎ Quitar espera' : '⏸ En espera'}</button>`}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   peReponer(cambios); rows.forEach(c => peModo('c', c.i));
   peFijar('pe-comps');
@@ -1875,6 +1884,40 @@ function peCompParecida(c) {
   const l = peComps.filter(x => [x.name, ...x.alias].some(a => peNucleoComp(a) === q));
   return l.length === 1 ? l[0] : null;
 }
+// Al decir qué competición es, se pone AL MOMENTO a los eventos que ya están en Aprobar y no la tienen (23 dic, pedido por
+// Miquel). Los partidos nuevos llegan con la carga. Devuelve el texto para la fila.
+async function peRellenar(c, comp) {
+  const ids = (c.fichas || []).map(n => `gid://shopify/Product/${n}`), faltan = [];
+  for (let k = 0; k < ids.length; k += 100) {
+    const d = await mgGQL(`query($i:[ID!]!){ nodes(ids:$i){ ... on Product{ id status c: metafield(namespace:"event", key:"competition"){ value } } } }`, { i: ids.slice(k, k + 100) });
+    d.nodes.forEach(n => { if (n?.id && n.status === 'DRAFT' && !n.c?.value) faltan.push(n.id); });
+  }
+  for (let k = 0; k < faltan.length; k += 12) {
+    const d = await mgGQL(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ field message } } }`, { m: faltan.slice(k, k + 12).flatMap(id => [
+      { ownerId: id, namespace: 'event', key: 'competition', type: 'metaobject_reference', value: comp.id },
+      { ownerId: id, namespace: 'custom', key: 'competicion', type: 'single_line_text_field', value: comp.name }]) });
+    const e = d.metafieldsSet.userErrors; if (e.length) throw new Error(e[0].message);
+  }
+  const s = new Set(faltan); apRows.forEach(r => { if (s.has(r.id)) r.comp = { id: comp.id, name: comp.name }; });
+  if (s.size && apRows.length) apRender();
+  const nuevos = c.partidos - ids.length;
+  return `${faltan.length ? ` · ${faltan.length} eventos ya listos en Aprobar` : ''}${nuevos > 0 ? ` · ${nuevos} partidos nuevos en la próxima carga` : ''}`;
+}
+async function peRellenarSeguro(c, comp) { try { return await peRellenar(c, comp); } catch (e) { peLog(`⚠️ ${c.nombre}: guardada, pero sus eventos se rellenarán en la próxima carga (${e.message})`); return ' · sus eventos se rellenan en la próxima carga'; } }
+function irPaso(id) { document.getElementById(id).scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+// Aviso en Pendientes y Aprobar: qué has cambiado desde la última carga y cuándo se verá.
+async function avisoCarga() {
+  const cajas = document.querySelectorAll('.aviso-carga');
+  try {
+    const d = await mgGQL(`{ shop{ c: metafield(namespace:"sync", key:"cola"){ value } } e: metaobjects(type:"participant", first:250, sortKey:"updated_at", reverse:true){ nodes{ updatedAt } } k: metaobjects(type:"competition", first:100, sortKey:"updated_at", reverse:true){ nodes{ updatedAt } } }`);
+    const cola = JSON.parse(d.shop.c?.value || '{}'), f = (cola.ticombo || cola.fta)?.fecha; if (!f) return;
+    const n = l => l.nodes.filter(x => x.updatedAt > f).length, eq = n(d.e), co = n(d.k), cuando = new Date(f).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const cosas = [co && `${co} ${co === 1 ? 'competición' : 'competiciones'}`, eq && `${eq === 250 ? '250 o más' : eq} ${eq === 1 ? 'equipo' : 'equipos'}`].filter(Boolean).join(' y ');
+    const h = cosas ? `⏳ <b>Tienes cambios que esperan la próxima carga:</b> ${cosas} desde la última (${cuando}).<br>Lo que ya estaba en Aprobar se puede aprobar ya. Los <b>partidos nuevos</b> de esos equipos y competiciones llegarán con la carga de la noche, normalmente por la mañana.`
+      : `✅ <b>Todo al día:</b> la última carga (${cuando}) ya tiene en cuenta todos tus equipos y competiciones.`;
+    cajas.forEach(c => { c.innerHTML = h; c.style.display = ''; c.style.background = cosas ? '' : '#f0fdf4'; c.style.borderColor = cosas ? '' : '#bbf7d0'; });
+  } catch (e) { cajas.forEach(c => { c.style.display = 'none'; }); }
+}
 async function peCompAlias(i, btn) {
   const c = peData.competiciones[i], x = peComps.find(y => y.id === document.getElementById('pe-ca-' + i).value);
   if (!x) { peLog('⚠️ Elige la competición en la lista'); return; }
@@ -1882,7 +1925,7 @@ async function peCompAlias(i, btn) {
     const alias = [...new Set([...x.alias, c.nombre])];
     const d = await mgGQL(`mutation($id:ID!, $m: MetaobjectUpdateInput!){ metaobjectUpdate(id:$id, metaobject:$m){ userErrors{ message } } }`, { id: x.id, m: { fields: [{ key: 'alias', value: JSON.stringify(alias) }] } });
     const err = d.metaobjectUpdate.userErrors; if (err.length) throw new Error(err[0].message);
-    x.alias = alias; peMarcar('c', c.nombre, `es ${x.name}`); peLog(`✔ «${c.nombre}» es ${x.name}`); peRenderComps();
+    x.alias = alias; const mas = await peRellenarSeguro(c, x); peMarcar('c', c.nombre, `es ${x.name}${mas}`); peLog(`✔ «${c.nombre}» es ${x.name}${mas}`); peRenderComps(); avisoCarga();
   }, c.nombre);
 }
 // Un botón = una sola vez (23 dic): se bloquea y enseña ⏳ hasta que Shopify contesta.
@@ -1908,9 +1951,10 @@ async function peCompeticion(i, si) {
     const err = d.metaobjectCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
     peComps.push({ id: d.metaobjectCreate.metaobject.id, name, alias: [c.nombre], activa: si, col: col?.id || '' }); apComps = null;
     if (peEspera.delete(c.nombre)) peGuardarEspera().catch(() => {});
-    peMarcar('c', c.nombre, si ? (col ? `es ${name}` : `añadida (${name})`) : 'desactivada');
-    peLog(`${si ? '✅' : '🚫'} ${c.nombre} → ${name} (${si ? 'activa' : 'desactivada'})${col ? ` · colección «${col.title}»` : ''}`);
-    peRenderComps();
+    const mas = si ? await peRellenarSeguro(c, { id: d.metaobjectCreate.metaobject.id, name }) : '';
+    peMarcar('c', c.nombre, si ? (col ? `es ${name}` : `añadida (${name})`) + mas : 'desactivada');
+    peLog(`${si ? '✅' : '🚫'} ${c.nombre} → ${name} (${si ? 'activa' : 'desactivada'})${col ? ` · colección «${col.title}»` : ''}${mas}`);
+    peRenderComps(); avisoCarga();
   } catch (e) { peLog('❌ ' + c.nombre + ': ' + e.message); }
 }
 // Posible duplicado: un participante cuyo nombre «sin prefijos» coincide o contiene al del proveedor
@@ -1981,7 +2025,7 @@ function peRenderEquipos() {
           <label title="Crear también su colección" style="font-size:12px"><input type="checkbox" id="pe-ecol-${i}" checked> con colección</label><br>
           📁 <input id="pe-eco-${i}" list="ap-cols" value="${mgEsc(peColEquipo(q, dt.nombre)?.title || '')}" placeholder="se crea una nueva" title="Si el equipo ya tiene colección en la tienda, sale aquí y se enlaza. Vacío: se crea una nueva." style="width:210px"><br>
           📍 <input id="pe-eci-${i}" value="${mgEsc(dt.ciudad)}" placeholder="ciudad" title="Ciudad donde juega en casa" style="width:150px"> ${peBola(dt.c1)} ${peBola(dt.c2)}${dt.c1 ? '' : ' <span style="font-size:11px;color:#b45309">sin colores</span>'}</span></td>
-        <td class="fxr" style="white-space:nowrap"><button class="btn-primary btn-sm" id="pe-eb-${i}" onclick="peUnaVez('e${i}', this, () => peEsAlias(${i}) ? peAlias(${i}) : peCrear(${i}))">➕ Crear</button></td></tr>`;
+        <td class="fxr" style="white-space:nowrap"><button class="btn-primary btn-sm" id="pe-eb-${i}" onclick="peUnaVez('e${i}', this, async () => { const r = await (peEsAlias(${i}) ? peAlias(${i}) : peCrear(${i})); avisoCarga(); return r; })">➕ Crear</button></td></tr>`;
     }).join('')}</tbody></table></div>${rows.length > 300 ? `<div class="tip">Se muestran 300 de ${rows.length}: usa el filtro.</div>` : ''}`;
   peReponer(cambios); pendVis.forEach(({ i }) => peModo('e', i));
   peFijar('pe-equipos'); peBotonMasivo();
@@ -2015,6 +2059,7 @@ async function peCrearMasivo() {
     (await (d.alias ? peAlias(d.i) : peCrear(d.i, d))) ? ok++ : ko++;
     peSel.delete(d.i);
   }
+  avisoCarga();
   peLog(`Seleccionados: ${ok} hechos${ko ? `, ${ko} con error (ver arriba)` : ''}`);
   peRenderEquipos();
 }
