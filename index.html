@@ -1722,14 +1722,14 @@ function peRenderComps() {
   const pend = rows.filter(c => orden(c) < 2), esp = rows.filter(c => orden(c) === 2);
   document.getElementById('pe-nc').textContent = `(${pend.length} por decidir · ${pend.reduce((s, c) => s + c.partidos, 0)} partidos${esp.length ? ` · ${esp.length} en espera` : ''})`;
   const cambios = peCambios('pe-comps');
-  document.getElementById('pe-comps').innerHTML = !rows.length ? `<div class="tip">Ninguna${prov ? ` de ${mgEsc(prov)}` : ''}.</div>` : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Competición (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">País</th><th>Ejemplos</th><th>Es la misma que…</th><th>…o añadirla nueva: nombre, tipo y colección</th><th class="fxr"></th></tr></thead><tbody>${
+  document.getElementById('pe-comps').innerHTML = !rows.length ? `<div class="tip">Ninguna${prov ? ` de ${mgEsc(prov)}` : ''}.</div>` : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Competición (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">País</th><th>Ejemplos</th><th>Es la misma que…</th><th>…o añadirla nueva: nombre y tipo</th><th class="fxr"></th></tr></thead><tbody>${
     rows.map(c => {
       const i = c.i, hecho = hechoDe(c), enEspera = !hecho && peEspera.has(c.nombre);
-      const parecida = peCompParecida(c);
+      const parecida = peCompParecida(c), colYa = parecida ? null : peColDe(c.nombre); // colYa: tienes la colección, pero aún no está en la lista
       const nombre = `${c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePaisComp(c.pais, c.nombre)})` : ''}`;
       return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><b>${mgEsc(c.nombre)}</b><br>${peProv(c.proveedores)}${c.conEquipos ? ` <span class="badge badge-hot" title="Son partidos de equipos que ya tienes. No se pueden aprobar hasta que digas qué competición es">⏸ ${c.partidos === 1 ? '1 partido tuyo espera' : c.partidos + ' partidos tuyos esperan'}</span>` : ''}${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td class="fx fx2">${c.partidos}</td><td class="fx fx3">${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
-        <td style="white-space:nowrap">${hecho ? '' : `<select id="pe-ca-${i}" onchange="peModo('c', ${i})" style="max-width:190px"><option value="">— Ninguna, es nueva —</option>${[...peComps].sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${mgEsc(x.id)}"${parecida === x ? ' selected' : ''}>${mgEsc(x.name)}</option>`).join('')}</select>`}</td>
-        <td>${hecho ? '' : `<input id="pe-cn-${i}" value="${mgEsc(nombre)}" style="min-width:220px"><br><select id="pe-ct-${i}">${['Liga', 'Copa', 'Internacional'].map(x => `<option${x === c.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select><br><input id="pe-cc-${i}" list="ap-cols" value="${mgEsc(peColDe(c.nombre)?.title || '')}" placeholder="📁 colección (si ya existe)" title="Colección de la tienda para esta competición. Si ya la tienes, sale puesta.">`}</td>
+        <td style="white-space:nowrap">${hecho ? '' : `<select id="pe-ca-${i}" onchange="peModo('c', ${i})" style="max-width:190px"><option value="">— Ninguna, es nueva —</option>${colYa ? `<option value="col" selected>${mgEsc(peNomCol(colYa))}</option>` : ''}${[...peComps].sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${mgEsc(x.id)}"${parecida === x ? ' selected' : ''}>${mgEsc(x.name)}</option>`).join('')}</select>`}</td>
+        <td>${hecho ? '' : `<input id="pe-cn-${i}" value="${mgEsc(nombre)}" style="min-width:220px"><br><select id="pe-ct-${i}">${['Liga', 'Copa', 'Internacional'].map(x => `<option${x === c.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select>`}</td>
         <td class="fxr" style="white-space:nowrap">${hecho ? `✔ ${mgEsc(hecho)}` : `<button class="btn-primary btn-sm" id="pe-cb-${i}" onclick="peCompOk(${i}, this)">✅ Sí</button> <button class="btn-secondary btn-sm" id="pe-cno-${i}" onclick="peUnaVez('c${i}', this, () => peCompeticion(${i}, false))">🚫 No</button> <button class="btn-secondary btn-sm" id="pe-ces-${i}" onclick="peEsperar(${i})">${enEspera ? '↩︎ Quitar espera' : '⏸ En espera'}</button>`}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   peReponer(cambios); rows.forEach(c => peModo('c', c.i));
@@ -1753,8 +1753,9 @@ async function peEsperar(i) {
 // La misma competición con otro nombre (23 dic): se guarda como alias de una que ya está en la lista.
 // ¿Hay ya una colección de esa competición en la tienda? (23 dic: «CONMEBOL Libertadores Tickets»). Solo si hay una clara.
 function peNucleoComp(s) {
-  return peNorm(String(s || '').replace(/\([^)]*\)/g, ' ')).split(' ').filter(w => !/^(tickets?|conmebol|combebol|uefa|copa|championship|campeonato|torneo|french|german|italian|spanish|austrian|czech|portuguese|turkish|scottish|dutch)$/.test(w)).join(' ');
+  return peNorm(String(s || '').replace(/\([^)]*\)/g, ' ')).split(' ').filter(w => !/^(tickets?|conmebol|combebol|uefa|copa|championship|campeonato|torneo|br|french|german|italian|spanish|austrian|czech|portuguese|turkish|scottish|dutch)$/.test(w)).join(' ');
 }
+function peNomCol(c) { return c.title.replace(/\s*tickets?\s*$/i, '').replace(/combebol/i, 'CONMEBOL').trim(); }
 function peColDe(nombre) {
   const k = peNucleoComp(nombre); if (k.length < 6) return null;
   const l = (apCols || []).filter(c => peNucleoComp(c.title) === k);
@@ -1762,7 +1763,12 @@ function peColDe(nombre) {
 }
 function peCompParecida(c) {
   const k = peNorm(c.nombre); if (k.length < 5) return null;
-  return peComps.find(x => [x.name.replace(/\s*\([^)]*\)$/, ''), ...x.alias].some(a => { const n = peNorm(a); return n.length >= 5 && (n === k); })) || null;
+  const igual = peComps.find(x => [x.name.replace(/\s*\([^)]*\)$/, ''), ...x.alias].some(a => { const n = peNorm(a); return n.length >= 5 && (n === k); }));
+  if (igual) return igual;
+  // «Copa Libertadores BR» = «CONMEBOL Libertadores»: sin las palabras de relleno, si solo hay una. Nunca con nombres genéricos (Serie A, Liga…).
+  const q = peNucleoComp(c.nombre); if (q.length < 6 || /^(serie|primera|segunda|division|liga|ligue|league|super|premier|cup|bundesliga)\b/.test(q)) return null;
+  const l = peComps.filter(x => [x.name, ...x.alias].some(a => peNucleoComp(a) === q));
+  return l.length === 1 ? l[0] : null;
 }
 async function peCompAlias(i, btn) {
   const c = peData.competiciones[i], x = peComps.find(y => y.id === document.getElementById('pe-ca-' + i).value);
@@ -1786,10 +1792,10 @@ async function peUnaVez(clave, btn, fn, nombre) {
 }
 async function peCompeticion(i, si) {
   const c = peData.competiciones[i];
-  const name = (document.getElementById('pe-cn-' + i)?.value || c.nombre).trim();
+  // «col»: ya tienes la colección en la tienda; se apunta en la lista con el nombre de esa colección y enlazada a ella.
+  const col = si && document.getElementById('pe-ca-' + i)?.value === 'col' ? peColDe(c.nombre) : null;
+  const name = col ? peNomCol(col) : (document.getElementById('pe-cn-' + i)?.value || c.nombre).trim();
   const tipo = document.getElementById('pe-ct-' + i)?.value || c.tipo;
-  const colTxt = (document.getElementById('pe-cc-' + i)?.value || '').trim(), col = si && colTxt ? (apCols || []).find(x => x.title === colTxt) : null;
-  if (si && colTxt && !col) { alert(`No encuentro la colección «${colTxt}». Elígela de la lista o deja ese campo vacío.`); return; }
   try {
     const fields = [{ key: 'name', value: name }, { key: 'pais', value: c.tipo === 'Internacional' ? 'XX' : (c.pais || 'XX') }, { key: 'tipo', value: tipo }, { key: 'alias', value: JSON.stringify([c.nombre]) }, { key: 'activa', value: si ? 'true' : 'false' }];
     if (col) fields.push({ key: 'coleccion', value: col.id });
@@ -1797,7 +1803,7 @@ async function peCompeticion(i, si) {
     const err = d.metaobjectCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
     peComps.push({ id: d.metaobjectCreate.metaobject.id, name, alias: [c.nombre], activa: si }); apComps = null;
     if (peEspera.delete(c.nombre)) peGuardarEspera().catch(() => {});
-    peMarcar('c', c.nombre, si ? `añadida (${name})` : 'desactivada');
+    peMarcar('c', c.nombre, si ? (col ? `es ${name}` : `añadida (${name})`) : 'desactivada');
     peLog(`${si ? '✅' : '🚫'} ${c.nombre} → ${name} (${si ? 'activa' : 'desactivada'})${col ? ` · colección «${col.title}»` : ''}`);
     peRenderComps();
   } catch (e) { peLog('❌ ' + c.nombre + ': ' + e.message); }
@@ -1902,8 +1908,9 @@ function peModo(tipo, i) {
   const $ = x => document.getElementById(`pe-${x}-${i}`), corto = s => s.length > 26 ? s.slice(0, 25) + '…' : s;
   if (tipo === 'c') {
     const b = $('cb'); if (!b || peEnCurso.has('c' + i)) return;
-    const x = peComps.find(y => y.id === $('ca').value);
-    peApagar([$('cn'), $('ct'), $('cc'), $('cno'), $('ces')], !!x);
+    const colYa = $('ca').value === 'col' ? peColDe(peData.competiciones[i].nombre) : null;
+    const x = colYa ? { name: peNomCol(colYa) } : peComps.find(y => y.id === $('ca').value);
+    peApagar([$('cn'), $('ct'), $('cno'), $('ces')], !!x);
     b.textContent = x ? `🔗 Es ${corto(x.name)}` : '✅ Sí, añadir'; return;
   }
   const b = $('eb'); if (!b || peEnCurso.has('e' + i)) return;
@@ -1912,7 +1919,7 @@ function peModo(tipo, i) {
   $('ex').style.visibility = v ? '' : 'hidden';
   b.textContent = !v ? '➕ Crear' : p ? `🔗 Es ${corto(p.name)} (${p.codigo.slice(5, 7)})` : '🔗 Elige de la lista'; b.disabled = !!v && !p;
 }
-function peCompOk(i, btn) { return document.getElementById('pe-ca-' + i).value ? peCompAlias(i, btn) : peUnaVez('c' + i, btn, () => peCompeticion(i, true)); }
+function peCompOk(i, btn) { const v = document.getElementById('pe-ca-' + i).value; return v && v !== 'col' ? peCompAlias(i, btn) : peUnaVez('c' + i, btn, () => peCompeticion(i, true)); }
 // Al repintar una tabla se conserva lo que ya habías elegido o escrito en las otras filas.
 function peCambios(cont) {
   const m = new Map();
