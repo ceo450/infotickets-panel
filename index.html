@@ -238,11 +238,12 @@
 <div class="container" style="max-width:1500px">
   <div class="card">
     <p class="card-title">🧩 Lo que la sincronización deja fuera o sin crear</p>
-    <div class="tip">Sale de la última sincronización de cada proveedor, Ticombo y FTA (también en modo prueba). Aquí decides <b>sí o no</b>; los cambios se ven en la <b>siguiente</b> sincronización.<br>
-    <b>Competiciones que no trabajas</b>: partidos en los que no está ningún equipo de la lista y cuya competición no está en la lista de competiciones.
+    <div class="tip">Sale de la última sincronización de cada proveedor, Ticombo y FTA (también en modo prueba). Los cambios se ven en la <b>siguiente</b> sincronización.<br>
+    <b>Cada fila tiene un solo botón azul, que dice lo que va a hacer</b>: si eliges algo en <b>«Es la misma / el mismo que…»</b>, lo de crear se apaga y el botón pone <b>🔗 Es …</b>; si lo dejas vacío, añade o crea uno nuevo.<br>
+    <b>Competiciones que no trabajas</b>: las que no están en tu lista de competiciones. Las que llevan ⏸ y un número tienen partidos de equipos que ya tienes.
     <b>✅ Sí</b> la añade a la lista (activa) con el nombre y tipo que pongas: sus partidos pasarán a crearse o a «Equipos que faltan».
     <b>🚫 No</b> la añade como desactivada: deja de salir aquí y sus partidos siguen fuera. <b>⏸ En espera</b>: no cambia nada, la marca en amarillo y la pasa al final para decidirla más adelante (p. ej. cuando tengas las fotos de los equipos); sigue saliendo. Se puede cambiar después en Shopify (Contenido → Metaobjetos → Competition).<br>
-    <b>Equipos que faltan</b>: nombres que usa el proveedor y no están en la lista de participantes. <b>Es alias de</b>: elige el equipo que ya existe y pulsa ✔ (se guarda el nombre como alias).
+    <b>Equipos que faltan</b>: nombres que usa el proveedor y no están en la lista de participantes. 
     <b>➕ Crear</b>: da de alta el equipo con el código propuesto (3 letras + sexo + A + país + número, revisa que esté bien). Sin colección: sus partidos saldrán como candidatos o se crearán si el rival tiene colección.<br>
     El fútbol australiano (AFL) queda fuera siempre.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
@@ -257,9 +258,9 @@
       <input id="pe-filtro" placeholder="Filtrar por nombre…" oninput="peRenderEquipos()" style="min-width:220px">
       <button class="btn-secondary" id="pe-todos" onclick="peSelTodos(true)" disabled>☑️ Seleccionar los que se ven</button>
       <button class="btn-secondary" onclick="peSelTodos(false)">☐ Quitar selección</button>
-      <button class="btn-primary" id="pe-masivo" onclick="peCrearMasivo()" disabled>➕ Crear seleccionados (0)</button>
+      <button class="btn-primary" id="pe-masivo" onclick="peCrearMasivo()" disabled>Aplicar a los seleccionados (0)</button>
     </div>
-    <div class="tip" style="margin-bottom:8px">Para crear <b>uno solo</b> no hace falta marcar la casilla: usa el botón ➕ Crear de su fila. Para crear muchos a la vez: elige la competición, pulsa <b>Seleccionar los que se ven</b> (no marca los amarillos, que son <b>posibles duplicados</b>), revisa nombres y códigos y pulsa <b>Crear seleccionados</b>. Los amarillos ya traen propuesto el equipo parecido en «Es alias de…»: si es él, pulsa ✔.<br>
+    <div class="tip" style="margin-bottom:8px">Para crear <b>uno solo</b> no hace falta marcar la casilla: usa el botón azul de su fila. Para crear muchos a la vez: elige la competición, pulsa <b>Seleccionar los que se ven</b> (no marca los amarillos, que son <b>posibles duplicados</b>), revisa nombres y códigos y pulsa <b>Aplicar a los seleccionados</b>. Los amarillos ya traen propuesto el equipo parecido en «Es el mismo que…»: si es él, pulsa el botón azul; si no lo es, vacíalo con ✕ y vuelve a ser ➕ Crear.<br>
     <b>Con colección</b> (viene marcada en todos y no selecciona nada; para seleccionar equipos es la casilla de la izquierda): si está marcada, al crear el equipo se crea también su colección («Nombre Tickets», con la regla de equipo, casa y fuera) y se enlaza al equipo. Sin colección, sus partidos solo se crean si el rival tiene colección. La foto y el texto de la colección se ponen después en Shopify.</div>
     <div id="pe-equipos"></div>
     <h3 style="font-size:15px;margin:26px 0 8px">🏆 Competiciones que no trabajas <span id="pe-nc" style="color:#6e6e73;font-weight:400"></span></h3>
@@ -1692,6 +1693,7 @@ async function peLoad(forzar) {
     document.getElementById('pe-parts').innerHTML = peParts.filter(p => !/XX\d$/.test(p.codigo)).map(p => `<option value="${mgEsc(p.name)} — ${p.codigo}">`).join('');
     est.innerHTML = `Última lectura: ${listas.map(l => `${mgEsc(l.proveedor)}, ${new Date(l.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`).join(' · ')} · ${peParts.length} participantes · ${peComps.length} competiciones en la lista`;
     peSel = new Set(); const fc = document.getElementById('pe-fcomp'); if (fc) fc.innerHTML = '<option value="">Todas las competiciones</option>';
+    ['pe-comps', 'pe-equipos'].forEach(x => { document.getElementById(x).innerHTML = ''; });
     peRenderComps(); peRenderEquipos();
   } catch (e) { est.textContent = '❌ ' + e.message; }
 }
@@ -1711,17 +1713,19 @@ function peRenderComps() {
   const rows = (peData?.competiciones || []).map((c, i) => ({ ...c, i })).filter(c => !prov || c.proveedores.includes(prov)).sort((a, b) => orden(a) - orden(b) || b.partidos - a.partidos);
   const pend = rows.filter(c => orden(c) < 2), esp = rows.filter(c => orden(c) === 2);
   document.getElementById('pe-nc').textContent = `(${pend.length} por decidir · ${pend.reduce((s, c) => s + c.partidos, 0)} partidos${esp.length ? ` · ${esp.length} en espera` : ''})`;
-  document.getElementById('pe-comps').innerHTML = !rows.length ? `<div class="tip">Ninguna${prov ? ` de ${mgEsc(prov)}` : ''}.</div>` : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Competición (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">País</th><th>Ejemplos</th><th>Es la misma que…</th><th>…o añadir: nombre en la lista</th><th>Tipo</th><th></th></tr></thead><tbody>${
+  const cambios = peCambios('pe-comps');
+  document.getElementById('pe-comps').innerHTML = !rows.length ? `<div class="tip">Ninguna${prov ? ` de ${mgEsc(prov)}` : ''}.</div>` : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Competición (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">País</th><th>Ejemplos</th><th>Es la misma que…</th><th>…o añadirla nueva: nombre en la lista</th><th>Tipo</th><th></th></tr></thead><tbody>${
     rows.map(c => {
       const i = c.i, hecho = hechoDe(c), enEspera = !hecho && peEspera.has(c.nombre);
       const parecida = peCompParecida(c);
       const nombre = `${c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePaisComp(c.pais, c.nombre)})` : ''}`;
       return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><b>${mgEsc(c.nombre)}</b><br>${peProv(c.proveedores)}${c.conEquipos ? ` <span class="badge badge-hot" title="Son partidos de equipos que ya tienes. No se pueden aprobar hasta que digas qué competición es">⏸ ${c.partidos === 1 ? '1 partido tuyo espera esto' : c.partidos + ' partidos tuyos esperan esto'}</span>` : ''}${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td class="fx fx2">${c.partidos}</td><td class="fx fx3">${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
-        <td style="white-space:nowrap">${hecho ? '' : `<select id="pe-ca-${i}" style="max-width:190px"><option value="">— Elige —</option>${[...peComps].sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${mgEsc(x.id)}"${parecida === x ? ' selected' : ''}>${mgEsc(x.name)}</option>`).join('')}</select> <button class="btn-secondary btn-sm" onclick="peCompAlias(${i}, this)">✔</button>`}</td>
+        <td style="white-space:nowrap">${hecho ? '' : `<select id="pe-ca-${i}" onchange="peModo('c', ${i})" style="max-width:190px"><option value="">— Ninguna, es nueva —</option>${[...peComps].sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${mgEsc(x.id)}"${parecida === x ? ' selected' : ''}>${mgEsc(x.name)}</option>`).join('')}</select>`}</td>
         <td>${hecho ? '' : `<input id="pe-cn-${i}" value="${mgEsc(nombre)}" style="min-width:220px">`}</td>
         <td>${hecho ? '' : `<select id="pe-ct-${i}">${['Liga', 'Copa', 'Internacional'].map(x => `<option${x === c.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select>`}</td>
-        <td style="white-space:nowrap">${hecho ? `✔ ${mgEsc(hecho)}` : `<button class="btn-primary btn-sm" onclick="peUnaVez('c${i}', this, () => peCompeticion(${i}, true))">✅ Sí</button> <button class="btn-secondary btn-sm" onclick="peUnaVez('c${i}', this, () => peCompeticion(${i}, false))">🚫 No</button> <button class="btn-secondary btn-sm" onclick="peEsperar(${i})">${enEspera ? '↩︎ Quitar espera' : '⏸ En espera'}</button>`}</td></tr>`;
+        <td style="white-space:nowrap">${hecho ? `✔ ${mgEsc(hecho)}` : `<button class="btn-primary btn-sm" id="pe-cb-${i}" onclick="peCompOk(${i}, this)">✅ Sí</button> <button class="btn-secondary btn-sm" id="pe-cno-${i}" onclick="peUnaVez('c${i}', this, () => peCompeticion(${i}, false))">🚫 No</button> <button class="btn-secondary btn-sm" id="pe-ces-${i}" onclick="peEsperar(${i})">${enEspera ? '↩︎ Quitar espera' : '⏸ En espera'}</button>`}</td></tr>`;
     }).join('')}</tbody></table></div>`;
+  peReponer(cambios); rows.forEach(c => peModo('c', c.i));
   peFijar('pe-comps');
 }
 // En espera (21 dic, idea de Miquel): no cambia nada en la lista de competiciones; solo la marca y la
@@ -1747,7 +1751,7 @@ function peCompParecida(c) {
 async function peCompAlias(i, btn) {
   const c = peData.competiciones[i], x = peComps.find(y => y.id === document.getElementById('pe-ca-' + i).value);
   if (!x) { peLog('⚠️ Elige la competición en la lista'); return; }
-  await peUnaVez('ca' + i, btn, async () => {
+  await peUnaVez('c' + i, btn, async () => {
     const alias = [...new Set([...x.alias, c.nombre])];
     const d = await mgGQL(`mutation($id:ID!, $m: MetaobjectUpdateInput!){ metaobjectUpdate(id:$id, metaobject:$m){ userErrors{ message } } }`, { id: x.id, m: { fields: [{ key: 'alias', value: JSON.stringify(alias) }] } });
     const err = d.metaobjectUpdate.userErrors; if (err.length) throw new Error(err[0].message);
@@ -1762,7 +1766,7 @@ async function peUnaVez(clave, btn, fn, nombre) {
   if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
   try { return await fn(); }
   catch (e) { peLog(`❌ ${nombre || ''}: ${e.message}`); return false; }
-  finally { peEnCurso.delete(clave); if (btn?.isConnected) { btn.disabled = false; btn.textContent = txt; } }
+  finally { peEnCurso.delete(clave); if (btn?.isConnected) { btn.disabled = false; btn.textContent = txt; } const m = clave.match(/^([ce])(\d+)$/); if (m) peModo(m[1], +m[2]); }
 }
 async function peCompeticion(i, si) {
   const c = peData.competiciones[i];
@@ -1807,24 +1811,26 @@ function peRenderEquipos() {
   const vis = rows.slice(0, 300), pendVis = vis.filter(({ q }) => !peHechoEq(q));
   const bt = document.getElementById('pe-todos'), nSel = pendVis.filter(({ q }) => !peParecido(q)).length;
   if (bt) { bt.disabled = !nSel; bt.textContent = `☑️ Seleccionar los que se ven (${nSel})`; }
-  document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Nombre (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">Competición</th><th>Ejemplos</th><th>Es alias de…</th><th>…o crear: nombre · código · sexo · país · con o sin colección</th></tr></thead><tbody>${
+  const cambios = peCambios('pe-equipos');
+  document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Nombre (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">Competición</th><th>Ejemplos</th><th>Es el mismo que…</th><th>…o crearlo nuevo: nombre · código · sexo · país · con o sin colección</th></tr></thead><tbody>${
     vis.map(({ q, i }) => {
       const hecho = peHechoEq(q);
       if (hecho) return `<tr style="opacity:.5"><td class="fx fx1"><b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td></td><td colspan="2">✔ ${mgEsc(hecho)}</td></tr>`;
       const par = peParecido(q);
       return `<tr${par ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><input type="checkbox" class="pe-chk" data-i="${i}" ${peSel.has(i) ? 'checked' : ''} onchange="peSelUno(${i}, this.checked)"> <b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}${par ? `<br><span style="font-size:11px;color:#b45309">⚠️ ¿Es ${mgEsc(par.name)} (${par.codigo})?</span>` : ''}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
-        <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" placeholder="Escribe el equipo…" value="${par ? mgEsc(`${par.name} — ${par.codigo}`) : ''}" style="width:190px"> <button class="btn-secondary btn-sm" onclick="peUnaVez('e${i}', this, () => peAlias(${i}))">✔</button></td>
-        <td style="white-space:nowrap"><input id="pe-en-${i}" value="${mgEsc(peLimpio(q.nombre))}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(q.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
+        <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" oninput="peModo('e', ${i})" placeholder="Escribe el equipo…" value="${par ? mgEsc(`${par.name} — ${par.codigo}`) : ''}" style="width:190px"> <button class="btn-secondary btn-sm" id="pe-ex-${i}" title="Vaciar: no es ninguno, es un equipo nuevo" onclick="document.getElementById('pe-ea-${i}').value = ''; peModo('e', ${i})">✕</button></td>
+        <td style="white-space:nowrap"><span id="pe-ef-${i}"><input id="pe-en-${i}" value="${mgEsc(peLimpio(q.nombre))}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(q.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
           <select id="pe-es-${i}" onchange="peAjustarCodigo(${i})"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>
           <input id="pe-ep-${i}" value="${mgEsc(q.pais)}" placeholder="país" oninput="peAjustarCodigo(${i})" style="width:42px;text-transform:uppercase${q.pais ? '' : ';border:2px solid #f59e0b'}" maxlength="2" title="País en 2 letras (BR, AR, ES…)">
-          <label title="Crear también su colección" style="font-size:12px"><input type="checkbox" id="pe-ecol-${i}" checked> con colección</label>
-          <button class="btn-primary btn-sm" onclick="peUnaVez('e${i}', this, () => peCrear(${i}))">➕ Crear</button></td></tr>`;
+          <label title="Crear también su colección" style="font-size:12px"><input type="checkbox" id="pe-ecol-${i}" checked> con colección</label></span>
+          <button class="btn-primary btn-sm" id="pe-eb-${i}" onclick="peUnaVez('e${i}', this, () => peEsAlias(${i}) ? peAlias(${i}) : peCrear(${i}))">➕ Crear</button></td></tr>`;
     }).join('')}</tbody></table></div>${rows.length > 300 ? `<div class="tip">Se muestran 300 de ${rows.length}: usa el filtro.</div>` : ''}`;
+  peReponer(cambios); pendVis.forEach(({ i }) => peModo('e', i));
   peFijar('pe-equipos'); peBotonMasivo();
 }
 function peBotonMasivo() {
   const n = [...peSel].filter(i => peData?.equipos[i] && !peHechoEq(peData.equipos[i])).length;
-  const b = document.getElementById('pe-masivo'); if (b) { b.disabled = !n; b.textContent = `➕ Crear seleccionados (${n})`; }
+  const b = document.getElementById('pe-masivo'); if (b) { b.disabled = !n; b.textContent = `Aplicar a los seleccionados (${n})`; }
 }
 // Sin volver a pintar la tabla, para no perder lo que hayas cambiado en nombres o códigos.
 function peSelUno(i, on) { on ? peSel.add(i) : peSel.delete(i); peBotonMasivo(); }
@@ -1839,30 +1845,66 @@ function peSelTodos(on) {
 async function peCrearMasivo() {
   const ids = [...peSel].filter(i => !peHechoEq(peData.equipos[i]));
   if (!ids.length) return;
-  if (!confirm(`Se van a crear ${ids.length} equipos en Shopify con el nombre y el código de cada fila. ¿Seguir?`)) return;
-  const datos = ids.map(i => ({ i, name: document.getElementById('pe-en-' + i)?.value, codigo: document.getElementById('pe-ec-' + i)?.value, sexo: document.getElementById('pe-es-' + i)?.value, pais: document.getElementById('pe-ep-' + i)?.value, col: document.getElementById('pe-ecol-' + i)?.checked }));
+  const deAlias = ids.filter(peEsAlias), malos = deAlias.filter(i => !peBuscarPart(peAliasTxt(i)));
+  if (malos.length) { alert(`Elige de la lista el equipo en «Es el mismo que…» (o vacíalo con ✕): ${malos.map(i => peData.equipos[i].nombre).join(', ')}`); return; }
+  if (!confirm(`Se va a hacer lo que dice el botón azul de cada fila: ${ids.length - deAlias.length} equipos nuevos${deAlias.length ? ` y ${deAlias.length} enlazados a un equipo que ya tienes` : ''}. ¿Seguir?`)) return;
+  const datos = ids.map(i => ({ i, alias: deAlias.includes(i), name: document.getElementById('pe-en-' + i)?.value, codigo: document.getElementById('pe-ec-' + i)?.value, sexo: document.getElementById('pe-es-' + i)?.value, pais: document.getElementById('pe-ep-' + i)?.value, col: document.getElementById('pe-ecol-' + i)?.checked }));
   const b = document.getElementById('pe-masivo'); b.disabled = true;
   let ok = 0, ko = 0;
   for (const d of datos) {
     b.textContent = `⏳ Creando ${ok + ko + 1} de ${datos.length}…`;
-    (await peCrear(d.i, d)) ? ok++ : ko++;
+    (await (d.alias ? peAlias(d.i) : peCrear(d.i, d))) ? ok++ : ko++;
     peSel.delete(d.i);
   }
-  peLog(`Crear seleccionados: ${ok} creados${ko ? `, ${ko} con error (ver arriba)` : ''}`);
+  peLog(`Seleccionados: ${ok} hechos${ko ? `, ${ko} con error (ver arriba)` : ''}`);
   peRenderEquipos();
 }
-async function peAlias(i) {
-  const q = peData.equipos[i], v = (document.getElementById('pe-ea-' + i).value || '').trim();
+// UN SOLO BOTÓN POR FILA (23 dic, idea de Miquel): si eliges «Es la misma / el mismo que…», lo de crear se
+// apaga y el botón azul pasa a decir «🔗 Es …»; si lo vacías, vuelve a ser crear.
+function peAliasTxt(i) { return (document.getElementById('pe-ea-' + i)?.value || '').trim(); }
+function peEsAlias(i) { return !!peAliasTxt(i); }
+function peBuscarPart(v) {
   const code = (v.match(/—\s*([A-Z0-9]{8})\s*$/) || [])[1];
-  const p = peParts.find(x => x.codigo === code) || peParts.find(x => peNorm(x.name) === peNorm(v));
-  if (!p) { peLog('⚠️ Elige el equipo de la lista que aparece al escribir'); return; }
+  return peParts.find(x => x.codigo === code) || (v && peParts.find(x => peNorm(x.name) === peNorm(v))) || null;
+}
+function peApagar(els, off) { els.forEach(e => { if (e) { e.disabled = off; e.style.opacity = off ? .35 : ''; } }); }
+function peModo(tipo, i) {
+  const $ = x => document.getElementById(`pe-${x}-${i}`), corto = s => s.length > 26 ? s.slice(0, 25) + '…' : s;
+  if (tipo === 'c') {
+    const b = $('cb'); if (!b || peEnCurso.has('c' + i)) return;
+    const x = peComps.find(y => y.id === $('ca').value);
+    peApagar([$('cn'), $('ct'), $('cno'), $('ces')], !!x);
+    b.textContent = x ? `🔗 Es ${corto(x.name)}` : '✅ Sí, añadir'; return;
+  }
+  const b = $('eb'); if (!b || peEnCurso.has('e' + i)) return;
+  const v = peAliasTxt(i), p = v ? peBuscarPart(v) : null;
+  peApagar([...$('ef').querySelectorAll('input,select')], !!v); $('ef').style.opacity = v ? .35 : '';
+  $('ex').style.visibility = v ? '' : 'hidden';
+  b.textContent = !v ? '➕ Crear' : p ? `🔗 Es ${corto(p.name)}` : '🔗 Elige de la lista'; b.disabled = !!v && !p;
+}
+function peCompOk(i, btn) { return document.getElementById('pe-ca-' + i).value ? peCompAlias(i, btn) : peUnaVez('c' + i, btn, () => peCompeticion(i, true)); }
+// Al repintar una tabla se conserva lo que ya habías elegido o escrito en las otras filas.
+function peCambios(cont) {
+  const m = new Map();
+  document.querySelectorAll(`#${cont} [id^="pe-"]`).forEach(e => {
+    if (e.type === 'checkbox') { if (e.checked !== e.defaultChecked) m.set(e.id, e.checked); }
+    else if (e.tagName === 'SELECT') { const d = [...e.options].find(o => o.defaultSelected) || e.options[0]; if (d && e.value !== d.value) m.set(e.id, e.value); }
+    else if (e.tagName === 'INPUT' && e.value !== e.defaultValue) m.set(e.id, e.value);
+  });
+  return m;
+}
+function peReponer(m) { m.forEach((v, id) => { const e = document.getElementById(id); if (!e) return; if (typeof v === 'boolean') e.checked = v; else e.value = v; }); }
+async function peAlias(i) {
+  const q = peData.equipos[i], p = peBuscarPart(peAliasTxt(i));
+  if (!p) { peLog('⚠️ Elige el equipo de la lista que aparece al escribir'); return false; }
   try {
     const alias = [...new Set([...p.alias, q.nombre])];
     const d = await mgGQL(`mutation($id:ID!, $m: MetaobjectUpdateInput!){ metaobjectUpdate(id:$id, metaobject:$m){ userErrors{ field message } } }`, { id: p.id, m: { fields: [{ key: 'alias', value: JSON.stringify(alias) }] } });
     const err = d.metaobjectUpdate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
     p.alias = alias; peMarcar('e', q.nombre, `alias de ${p.name} (${p.codigo})`);
     peLog(`✔ «${q.nombre}» guardado como alias de ${p.name} (${p.codigo})`); peRenderEquipos();
-  } catch (e) { peLog('❌ ' + q.nombre + ': ' + e.message); }
+    return true;
+  } catch (e) { peLog('❌ ' + q.nombre + ': ' + e.message); return false; }
 }
 // Colección de equipo (22 dic): «Nombre Tickets», regla Participantes incluye el equipo (casa y fuera),
 // enlazada en el campo Colección del equipo y publicada en la tienda online si la app tiene permiso.
