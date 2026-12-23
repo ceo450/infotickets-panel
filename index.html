@@ -95,6 +95,9 @@
   #page-pendientes .fx2 { left: 220px; width: 76px; min-width: 76px; max-width: 76px; }
   #page-pendientes .fx3 { left: 296px; width: 64px; min-width: 64px; max-width: 64px; box-shadow: 3px 0 4px -2px rgba(0,0,0,.15); }
   #pe-equipos .fx3 { width: 170px; min-width: 170px; max-width: 170px; white-space: normal !important; }
+  .pe-prov { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-top: 3px; }
+  .pe-prov-t { background: #dcfce7; color: #166534; }
+  .pe-prov-f { background: #e0e7ff; color: #3730a3; }
   .sheet tbody tr:hover td { background: #f0f7ff; }
   .sheet .sheet-num { color: #aeaeb2; text-align: right; background: #fafafa; position: sticky; left: 0; }
   .sheet th.sheet-num { z-index: 2; }
@@ -244,12 +247,12 @@
     El fútbol australiano (AFL) queda fuera siempre.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <button class="btn-secondary" onclick="peLoad(true)">🔄 Cargar</button>
+      <select id="pe-fprov" onchange="peRenderEquipos(); peRenderComps()" title="Vale para las dos tablas"><option value="">Todos los proveedores</option><option>Ticombo</option><option>FTA Tickets</option></select>
       <span id="pe-estado" style="font-size:13px;color:#6e6e73"></span>
     </div>
     <datalist id="pe-parts"></datalist>
     <h3 style="font-size:15px;margin:18px 0 8px">👥 Equipos que faltan <span id="pe-ne" style="color:#6e6e73;font-weight:400"></span></h3>
     <div style="margin-bottom:8px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-      <select id="pe-fprov" onchange="peRenderEquipos()"><option value="">Todos los proveedores</option><option>Ticombo</option><option>FTA Tickets</option></select>
       <select id="pe-fcomp" onchange="peRenderEquipos()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
       <input id="pe-filtro" placeholder="Filtrar por nombre…" oninput="peRenderEquipos()" style="min-width:220px">
       <button class="btn-primary" id="pe-masivo" onclick="peCrearMasivo()" disabled>➕ Crear seleccionados (0)</button>
@@ -1588,6 +1591,8 @@ function mgCSV() {
 // Datos: campos de la tienda sync.pendientes_<proveedor>, que deja cada sincronización (Ticombo y FTA).
 let peData = null, peParts = [], peComps = [], peHechos = {}, peEspera = new Set(), peShopId = null;
 const PE_KEYS = { t: 'pendientes_ticombo', f: 'pendientes_fta_tickets' }; // un campo por proveedor
+// Etiqueta de color con el proveedor del que viene la fila (23 dic)
+function peProv(ps) { return (ps || []).map(p => `<span class="pe-prov ${/ticombo/i.test(p) ? 'pe-prov-t' : 'pe-prov-f'}">${mgEsc(p)}</span>`).join(' '); }
 // Junta los pendientes de los proveedores (23 dic): el mismo nombre en dos proveedores es una sola fila.
 function peJuntar(listas) {
   const eq = new Map();
@@ -1597,7 +1602,7 @@ function peJuntar(listas) {
     x.partidos += q.partidos; if (!x.proveedores.includes(l.proveedor)) x.proveedores.push(l.proveedor);
     x.competiciones = [...new Set([...x.competiciones, ...(q.competiciones || [])])]; x.ejemplos = [...x.ejemplos, ...(q.ejemplos || [])].slice(0, 4);
   }
-  return { ejecucion: listas.map(l => l.ejecucion).join('-'), listas, competiciones: listas.flatMap(l => l.competiciones || []), equipos: [...eq.values()].sort((a, b) => b.partidos - a.partidos) };
+  return { ejecucion: listas.map(l => l.ejecucion).join('-'), listas, competiciones: listas.flatMap(l => (l.competiciones || []).map(c => ({ ...c, proveedores: [l.proveedor] }))), equipos: [...eq.values()].sort((a, b) => b.partidos - a.partidos) };
 }
 function peLog(l) { const el = document.getElementById('pe-log'); el.textContent += l + '\n'; el.scrollTop = el.scrollHeight; }
 function peSlug(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
@@ -1665,14 +1670,15 @@ function peYaEnLista(nombre) { const n = peNorm(nombre); return peComps.find(c =
 function peRenderComps() {
   const hechoDe = c => peHechos['c|' + c.nombre] || (peYaEnLista(c.nombre) ? 'ya está en la lista' : '');
   const orden = c => hechoDe(c) ? 2 : peEspera.has(c.nombre) ? 1 : 0;
-  const rows = (peData?.competiciones || []).map((c, i) => ({ ...c, i })).sort((a, b) => orden(a) - orden(b) || b.partidos - a.partidos);
+  const prov = document.getElementById('pe-fprov')?.value || '';
+  const rows = (peData?.competiciones || []).map((c, i) => ({ ...c, i })).filter(c => !prov || c.proveedores.includes(prov)).sort((a, b) => orden(a) - orden(b) || b.partidos - a.partidos);
   const pend = rows.filter(c => orden(c) === 0), esp = rows.filter(c => orden(c) === 1);
   document.getElementById('pe-nc').textContent = `(${pend.length} por decidir · ${pend.reduce((s, c) => s + c.partidos, 0)} partidos${esp.length ? ` · ${esp.length} en espera` : ''})`;
-  document.getElementById('pe-comps').innerHTML = !rows.length ? '<div class="tip">Ninguna.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Competición (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">País</th><th>Ejemplos</th><th>Nombre en la lista</th><th>Tipo</th><th></th></tr></thead><tbody>${
+  document.getElementById('pe-comps').innerHTML = !rows.length ? `<div class="tip">Ninguna${prov ? ` de ${mgEsc(prov)}` : ''}.</div>` : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Competición (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">País</th><th>Ejemplos</th><th>Nombre en la lista</th><th>Tipo</th><th></th></tr></thead><tbody>${
     rows.map(c => {
       const i = c.i, hecho = hechoDe(c), enEspera = !hecho && peEspera.has(c.nombre);
       const nombre = `${c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePaisComp(c.pais, c.nombre)})` : ''}`;
-      return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><b>${mgEsc(c.nombre)}</b>${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td class="fx fx2">${c.partidos}</td><td class="fx fx3">${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
+      return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><b>${mgEsc(c.nombre)}</b><br>${peProv(c.proveedores)}${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td class="fx fx2">${c.partidos}</td><td class="fx fx3">${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
         <td>${hecho ? '' : `<input id="pe-cn-${i}" value="${mgEsc(nombre)}" style="min-width:220px">`}</td>
         <td>${hecho ? '' : `<select id="pe-ct-${i}">${['Liga', 'Copa', 'Internacional'].map(x => `<option${x === c.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select>`}</td>
         <td style="white-space:nowrap">${hecho ? `✔ ${mgEsc(hecho)}` : `<button class="btn-primary btn-sm" onclick="peCompeticion(${i}, true)">✅ Sí</button> <button class="btn-secondary btn-sm" onclick="peCompeticion(${i}, false)">🚫 No</button> <button class="btn-secondary btn-sm" onclick="peEsperar(${i})">${enEspera ? '↩︎ Quitar espera' : '⏸ En espera'}</button>`}</td></tr>`;
@@ -1739,9 +1745,9 @@ function peRenderEquipos() {
   document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1"><input type="checkbox" ${todos ? 'checked' : ''} onchange="peSelTodos(this.checked)" title="Seleccionar todos los que se ven (salvo posibles duplicados)"> Nombre (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">Competición</th><th>Ejemplos</th><th>Es alias de…</th><th>…o crear: nombre · código · sexo · país · 📁</th></tr></thead><tbody>${
     vis.map(({ q, i }) => {
       const hecho = peHechoEq(q);
-      if (hecho) return `<tr style="opacity:.5"><td class="fx fx1"><b>${mgEsc(q.nombre)}</b></td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td></td><td colspan="2">✔ ${mgEsc(hecho)}</td></tr>`;
+      if (hecho) return `<tr style="opacity:.5"><td class="fx fx1"><b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td></td><td colspan="2">✔ ${mgEsc(hecho)}</td></tr>`;
       const par = peParecido(q);
-      return `<tr${par ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><input type="checkbox" class="pe-chk" data-i="${i}" ${peSel.has(i) ? 'checked' : ''} onchange="peSelUno(${i}, this.checked)"> <b>${mgEsc(q.nombre)}</b> <span style="font-size:11px;color:#6e6e73">${q.proveedores.map(mgEsc).join(' + ')}</span>${par ? `<br><span style="font-size:11px;color:#b45309">⚠️ ¿Es ${mgEsc(par.name)} (${par.codigo})?</span>` : ''}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
+      return `<tr${par ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><input type="checkbox" class="pe-chk" data-i="${i}" ${peSel.has(i) ? 'checked' : ''} onchange="peSelUno(${i}, this.checked)"> <b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}${par ? `<br><span style="font-size:11px;color:#b45309">⚠️ ¿Es ${mgEsc(par.name)} (${par.codigo})?</span>` : ''}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
         <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" placeholder="Escribe el equipo…" value="${par ? mgEsc(`${par.name} — ${par.codigo}`) : ''}" style="width:190px"> <button class="btn-secondary btn-sm" onclick="peAlias(${i})">✔</button></td>
         <td style="white-space:nowrap"><input id="pe-en-${i}" value="${mgEsc(peLimpio(q.nombre))}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(q.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
           <select id="pe-es-${i}"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>
