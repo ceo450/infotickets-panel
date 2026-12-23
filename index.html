@@ -292,7 +292,7 @@
       <div class="zona-tit">✏️ 2. Qué hacer con los seleccionados <span>(esto sí crea o enlaza equipos)</span></div>
       <div class="zona-fila"><button class="btn-primary" id="pe-masivo" onclick="peCrearMasivo()" disabled>Aplicar a los seleccionados (0)</button><span style="font-size:12px;color:#6e6e73">Hace en cada fila lo que dice su botón azul.</span></div>
     </div>
-    <div class="tip" style="margin-bottom:8px">Para crear <b>uno solo</b> no hace falta marcar la casilla: usa el botón azul de su fila. Para crear muchos a la vez: elige la competición, pulsa <b>Seleccionar los que se ven</b> (no marca los amarillos, que son <b>posibles duplicados</b>), revisa nombres y códigos y pulsa <b>Aplicar a los seleccionados</b>. Los amarillos ya traen propuesto el equipo parecido en «Es el mismo que…»: si es él, pulsa el botón azul; si no lo es, vacíalo con ✕ y vuelve a ser ➕ Crear.<br>
+    <div class="tip" style="margin-bottom:8px">Para crear <b>uno solo</b> no hace falta marcar la casilla: usa el botón azul de su fila. Para crear muchos a la vez: elige la competición, pulsa <b>Seleccionar los que se ven</b> (marca los <b>verdes</b>, que ya los tienes con otro nombre, y los nuevos; no marca los <b>amarillos</b>, que son dudosos), revisa nombres y códigos y pulsa <b>Aplicar a los seleccionados</b>. Los verdes y amarillos ya traen propuesto el equipo en «Es el mismo que…»: si es él, pulsa el botón azul; si no lo es, vacíalo con ✕ y vuelve a ser ➕ Crear.<br>
     <b>Con colección</b> (viene marcada en todos y no selecciona nada; para seleccionar equipos es la casilla de la izquierda): si está marcada, al crear el equipo se crea también su colección («Nombre Tickets», con la regla de equipo, casa y fuera) y se enlaza al equipo. Sin colección, sus partidos solo se crean si el rival tiene colección. La foto y el texto de la colección se ponen después en Shopify.</div>
     <div id="pe-equipos"></div>
     <h3 style="font-size:15px;margin:26px 0 8px">🏆 Competiciones que no trabajas <span id="pe-nc" style="color:#6e6e73;font-weight:400"></span></h3>
@@ -1728,16 +1728,16 @@ async function peLoad(forzar) {
     est.textContent = '⏳ Leyendo participantes y competiciones…';
     peParts = []; let after = null;
     do {
-      const q = await mgGQL(`query($a:String){ metaobjects(type:"participant", first:250, after:$a){ pageInfo{hasNextPage endCursor} nodes{ id handle name:field(key:"name"){value} codigo:field(key:"codigo"){value} alias:field(key:"alias"){value} pais:field(key:"pais"){value} } } }`, { a: after });
-      q.metaobjects.nodes.forEach(n => { let alias = []; try { alias = JSON.parse(n.alias?.value || '[]'); } catch (e) {} peParts.push({ id: n.id, name: n.name?.value || '', codigo: (n.codigo?.value || n.handle || '').toUpperCase(), alias, pais: n.pais?.value || '' }); });
+      const q = await mgGQL(`query($a:String){ metaobjects(type:"participant", first:250, after:$a){ pageInfo{hasNextPage endCursor} nodes{ id handle name:field(key:"name"){value} codigo:field(key:"codigo"){value} alias:field(key:"alias"){value} pais:field(key:"pais"){value} col:field(key:"coleccion"){value} ciudad:field(key:"ciudad"){value} color:field(key:"color"){value} color2:field(key:"color_secundario"){value} } } }`, { a: after });
+      q.metaobjects.nodes.forEach(n => { let alias = []; try { alias = JSON.parse(n.alias?.value || '[]'); } catch (e) {} peParts.push({ id: n.id, name: n.name?.value || '', codigo: (n.codigo?.value || n.handle || '').toUpperCase(), alias, pais: n.pais?.value || '', col: n.col?.value || '', ciudad: n.ciudad?.value || '', color: n.color?.value || '', color2: n.color2?.value || '' }); });
       after = q.metaobjects.pageInfo.hasNextPage ? q.metaobjects.pageInfo.endCursor : null;
     } while (after);
-    const c = await mgGQL(`{ metaobjects(type:"competition", first:250){ nodes{ id name:field(key:"name"){value} alias:field(key:"alias"){value} activa:field(key:"activa"){value} } } }`);
-    peComps = c.metaobjects.nodes.map(n => { let alias = []; try { alias = JSON.parse(n.alias?.value || '[]'); } catch (e) {} return { id: n.id, name: n.name?.value || '', alias, activa: n.activa?.value !== 'false' }; });
+    const c = await mgGQL(`{ metaobjects(type:"competition", first:250){ nodes{ id name:field(key:"name"){value} alias:field(key:"alias"){value} activa:field(key:"activa"){value} col:field(key:"coleccion"){value} } } }`);
+    peComps = c.metaobjects.nodes.map(n => { let alias = []; try { alias = JSON.parse(n.alias?.value || '[]'); } catch (e) {} return { id: n.id, name: n.name?.value || '', alias, activa: n.activa?.value !== 'false', col: n.col?.value || '' }; });
     document.getElementById('pe-parts').innerHTML = peParts.filter(p => !/XX\d$/.test(p.codigo)).map(p => `<option value="${mgEsc(p.name)} — ${p.codigo}">`).join('');
     await apLoadCols().catch(() => {}); await peCargarEq();
     est.innerHTML = `Última lectura: ${listas.map(l => `${mgEsc(l.proveedor)}, ${new Date(l.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`).join(' · ')} · ${peParts.length} participantes · ${peComps.length} competiciones en la lista`;
-    peSel = new Set(); const fc = document.getElementById('pe-fcomp'); if (fc) fc.innerHTML = '<option value="">Todas las competiciones</option>';
+    peLibres = null; peSel = new Set(); const fc = document.getElementById('pe-fcomp'); if (fc) fc.innerHTML = '<option value="">Todas las competiciones</option>';
     cfRender();
     ['pe-comps', 'pe-equipos'].forEach(x => { document.getElementById(x).innerHTML = ''; });
     peRenderComps(); peRenderEquipos();
@@ -1750,6 +1750,21 @@ let cfPet = null, cfCola = null;
 let peEq = null;
 async function peCargarEq() { if (!peEq) { try { peEq = await (await fetch('equipos.json')).json(); } catch (e) { peEq = {}; } } }
 function peDatos(q) { const [nombre, ciudad, c1, c2] = (peEq || {})[peNorm(q.nombre)] || []; return { nombre: nombre || peLimpio(q.nombre), ciudad: ciudad || q.ciudad || '', c1: c1 || '', c2: c2 || '' }; }
+// Colección que ya existe en la tienda para un equipo que falta (23 dic: «Montpellier HSC Tickets»): solo entre las que
+// no son de otro equipo, por palabras enteras y la más parecida. Sale puesta en la fila y se puede cambiar o vaciar.
+let peLibres = null;
+function peColEquipo(q, nombre) {
+  if (!peLibres) { const us = new Set(peParts.map(p => p.col).filter(Boolean)); peLibres = (apCols || []).filter(c => !us.has(c.id) && /tickets?\s*$/i.test(c.title)).map(c => ({ c, k: peNucleo(c.title.replace(/tickets?\s*$/i, '')) })).filter(x => x.k.length >= 4); }
+  const fem = s => /\b(women|fem|femenino|femeni|femenina|feminines|ladies|w)\b/.test(peNorm(s));
+  let mejor = null, nota = 0;
+  for (const n of [nombre, q.nombre].map(peNucleo).filter(x => x.length >= 4)) for (const { c, k } of peLibres) {
+    if (fem(c.title) !== (q.sexo === 'F')) continue;
+    const s = k === n ? 1 : ` ${k} `.includes(` ${n} `) || ` ${n} `.includes(` ${k} `) ? Math.min(k.length, n.length) / Math.max(k.length, n.length) : 0;
+    if (s >= .6 && s > nota) { nota = s; mejor = c; }
+  }
+  return mejor;
+}
+function peColPart(p) { return peColEquipo({ nombre: p.name, sexo: p.codigo[3] }, p.name); }
 function peBola(c) { return `<span title="${c || 'sin color'}" style="display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid #c7c7cc;vertical-align:middle;background:${c || 'repeating-linear-gradient(45deg,#eee 0 3px,#ccc 3px 6px)'}"></span>`; }
 const CF_PROV = { fta: 'FTA Tickets', ticombo: 'Ticombo' };
 function cfRender() {
@@ -1806,7 +1821,7 @@ function peRenderComps() {
   document.getElementById('pe-comps').innerHTML = !rows.length ? `<div class="tip">Ninguna${prov ? ` de ${mgEsc(prov)}` : ''}.</div>` : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Competición (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">País</th><th>Ejemplos</th><th>Es la misma que…</th><th>…o añadirla nueva: nombre y tipo</th><th class="fxr"></th></tr></thead><tbody>${
     rows.map(c => {
       const i = c.i, hecho = hechoDe(c), enEspera = !hecho && peEspera.has(c.nombre);
-      const parecida = peCompParecida(c), colYa = parecida ? null : peColDe(c.nombre); // colYa: tienes la colección, pero aún no está en la lista
+      const parecida = peCompParecida(c), colYa = parecida ? null : peColDe(c.nombre, c.pais); // colYa: tienes la colección, pero aún no está en la lista
       const nombre = `${c.pais ? c.nombre.replace(/^(French|German|Italian|Spanish|Austrian|Czech|Dutch|Portuguese|Turkish|Scottish|Belgian|Swiss|Danish)\s+(?=(Ligue|Bundesliga|Serie|Liga|Superliga|Premier|Pro|Super)\b)/i, '').replace(/^Copa Del Rey$/, 'Copa del Rey') : c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePaisComp(c.pais, c.nombre)})` : ''}`;
       return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><b>${mgEsc(c.nombre)}</b><br>${peProv(c.proveedores)}${c.conEquipos ? ` <span class="badge badge-hot" title="Son partidos de equipos que ya tienes. No se pueden aprobar hasta que digas qué competición es">⏸ ${c.partidos === 1 ? '1 partido tuyo espera' : c.partidos + ' partidos tuyos esperan'}</span>` : ''}${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td class="fx fx2">${c.partidos}</td><td class="fx fx3">${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
         <td style="white-space:nowrap">${hecho ? '' : `<select id="pe-ca-${i}" onchange="peModo('c', ${i})" style="max-width:190px"><option value="">— Ninguna, es nueva —</option>${colYa ? `<option value="col" selected>${mgEsc(peNomCol(colYa))}</option>` : ''}${[...peComps].sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${mgEsc(x.id)}"${parecida === x ? ' selected' : ''}>${mgEsc(x.name)}</option>`).join('')}</select>`}</td>
@@ -1837,10 +1852,16 @@ function peNucleoComp(s) {
   return peNorm(String(s || '').replace(/\([^)]*\)/g, ' ')).split(' ').filter(w => !/^(tickets?|conmebol|combebol|uefa|copa|championship|campeonato|torneo|br|french|german|italian|spanish|austrian|czech|portuguese|turkish|scottish|dutch)$/.test(w)).join(' ');
 }
 function peNomCol(c) { return c.title.replace(/\s*tickets?\s*$/i, '').replace(/combebol/i, 'CONMEBOL').trim(); }
-function peColDe(nombre) {
-  const k = peNucleoComp(nombre); if (k.length < 6) return null;
-  const l = (apCols || []).filter(c => peNucleoComp(c.title) === k);
-  return l.length === 1 ? l[0] : null;
+// Nombres que no se parecen lo bastante a su colección para encontrarla solos.
+const PE_COL_FIJA = { 'campeonato paulista': 'Paulista A1 Tickets', 'paulista championship': 'Paulista A1 Tickets', 'campeonato cario': 'Carioca 1 Tickets', 'campeonato carioca': 'Carioca 1 Tickets', 'carioca championship': 'Carioca 1 Tickets', 'efl league one': 'League One Tickets', 'efl league two': 'League Two Tickets' };
+const PE_COL_GENERICA = /^((super|first|premier|national|second|league|1|2) ?)*(bundesliga|cup|league|liga|division|superliga|serie a|serie b|serie c)?$/;
+function peColDe(nombre, pais = '') {
+  const us = new Set(peComps.map(x => x.col).filter(Boolean)), libres = (apCols || []).filter(c => !us.has(c.id));
+  const fija = PE_COL_FIJA[peNorm(nombre)]; if (fija) return libres.find(c => c.title === fija) || null;
+  const uno = k => { const l = k.length < 6 ? [] : libres.filter(c => peNucleoComp(c.title) === k); return l.length === 1 ? l[0] : null; };
+  const k = peNucleoComp(nombre), tierra = pais ? peNorm(pePais(pais)) : '';
+  // Primero con el país («Bundesliga Austria Tickets»); sin él, solo si el nombre no es genérico o es de la liga que lo lleva a secas.
+  return (tierra && (uno(`${k} ${tierra}`) || uno(`${tierra} ${k}`))) || (!PE_COL_GENERICA.test(k) || /^(2 bundesliga DE|serie b IT|serie c IT|ligue 2 FR)$/.test(`${k} ${pais}`) ? uno(k) : null);
 }
 function peCompParecida(c) {
   const k = peNorm(c.nombre); if (k.length < 5) return null;
@@ -1874,15 +1895,15 @@ async function peUnaVez(clave, btn, fn, nombre) {
 async function peCompeticion(i, si) {
   const c = peData.competiciones[i];
   // «col»: ya tienes la colección en la tienda; se apunta en la lista con el nombre de esa colección y enlazada a ella.
-  const col = si && document.getElementById('pe-ca-' + i)?.value === 'col' ? peColDe(c.nombre) : null;
-  const name = col ? peNomCol(col) : (document.getElementById('pe-cn-' + i)?.value || c.nombre).trim();
+  const col = si && document.getElementById('pe-ca-' + i)?.value === 'col' ? peColDe(c.nombre, c.pais) : null;
+  const name = col && c.tipo === 'Internacional' ? peNomCol(col) : (document.getElementById('pe-cn-' + i)?.value || c.nombre).trim();
   const tipo = document.getElementById('pe-ct-' + i)?.value || c.tipo;
   try {
     const fields = [{ key: 'name', value: name }, { key: 'pais', value: c.tipo === 'Internacional' ? 'XX' : (c.pais || 'XX') }, { key: 'tipo', value: tipo }, { key: 'alias', value: JSON.stringify([c.nombre]) }, { key: 'activa', value: si ? 'true' : 'false' }];
     if (col) fields.push({ key: 'coleccion', value: col.id });
     const d = await mgGQL(`mutation($m: MetaobjectCreateInput!){ metaobjectCreate(metaobject:$m){ metaobject{ id } userErrors{ field message } } }`, { m: { type: 'competition', handle: peSlug(name), fields } });
     const err = d.metaobjectCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
-    peComps.push({ id: d.metaobjectCreate.metaobject.id, name, alias: [c.nombre], activa: si }); apComps = null;
+    peComps.push({ id: d.metaobjectCreate.metaobject.id, name, alias: [c.nombre], activa: si, col: col?.id || '' }); apComps = null;
     if (peEspera.delete(c.nombre)) peGuardarEspera().catch(() => {});
     peMarcar('c', c.nombre, si ? (col ? `es ${name}` : `añadida (${name})`) : 'desactivada');
     peLog(`${si ? '✅' : '🚫'} ${c.nombre} → ${name} (${si ? 'activa' : 'desactivada'})${col ? ` · colección «${col.title}»` : ''}`);
@@ -1892,20 +1913,28 @@ async function peCompeticion(i, si) {
 // Posible duplicado: un participante cuyo nombre «sin prefijos» coincide o contiene al del proveedor
 // (p. ej. «SV Werder Bremen» y «Werder Bremen»). Esos no se marcan al seleccionar todos.
 function peNucleo(n) { return peNorm(n).split(' ').filter(w => w && !PE_PREFIJOS.has(w) && !/^\d+$/.test(w) && !/^(calcio|football|futbol|club|sad|ev)$/.test(w)).join(' '); }
-function peParecido(q) {
+// Nota del último parecido: 100 = mismo nombre y mismo país → seguro (verde, se puede marcar en bloque).
+const peNota = new Map();
+function peSeguro(q) { const p = peParecido(q); return !!p && peNota.get(q.nombre) === 100 && !/cska 1948/i.test(q.nombre) && !/^[A-Z]{3}[MF][BC]/.test(p.codigo); }
+const peParCache = new Map();
+function peParecido(q) { if (!peParCache.has(q)) peParCache.set(q, peParecidoCalc(q)); return peParCache.get(q); }
+function peParecidoCalc(q) {
   const c = peNucleo(q.nombre); if (c.length < 4) return null;
   const fem = q.sexo === 'F';
   // El que MÁS se parece, no el primero (23 dic: «Inter de Miami» proponía el Inter de Milán): igual exacto = 100;
   // si no, por palabras enteras y cuanto más texto en común, mejor.
+  // Solo del mismo país (23 dic: «Wigan Athletic» proponía Athletic Club). Vale también el nombre limpio de equipos.json.
   let mejor = null, nota = 0;
+  const cs = [...new Set([c, peNucleo(peDatos(q).nombre)])].filter(x => x.length >= 4);
   for (const p of peParts) {
-    if (/XX\d$/.test(p.codigo) || (p.codigo[3] === 'F') !== fem) continue;
-    for (const x of [p.name, ...p.alias]) {
+    if (/XX\d$/.test(p.codigo) || (p.codigo[3] === 'F') !== fem || (q.pais && p.codigo.slice(5, 7) !== q.pais)) continue;
+    for (const x of [p.name, ...p.alias]) for (const c of cs) {
       const k = peNucleo(x); if (k.length < 4) continue;
       const n = k === c ? 100 : ` ${k} `.includes(` ${c} `) || ` ${c} `.includes(` ${k} `) ? 99 * Math.min(k.length, c.length) / Math.max(k.length, c.length) : 0;
       if (n > nota) { nota = n; mejor = p; }
     }
   }
+  peNota.set(q.nombre, q.pais ? nota : 0);
   return mejor;
 }
 let peSel = new Set();
@@ -1916,6 +1945,7 @@ function peFiltrados() {
 function peConocido(q) { return peParts.find(p => [p.name, ...p.alias].some(x => peNorm(x) === peNorm(q.nombre))); }
 function peHechoEq(q) { return peHechos['e|' + q.nombre] || (peConocido(q) ? `ya está (${peConocido(q).codigo})` : ''); }
 function peRenderEquipos() {
+  peParCache.clear();
   const all = peData?.equipos || [];
   // desplegable de competiciones (se rellena una vez)
   const sel = document.getElementById('pe-fcomp');
@@ -1926,20 +1956,21 @@ function peRenderEquipos() {
   const rows = peFiltrados();
   document.getElementById('pe-ne').textContent = `(${all.filter(q => !peHechoEq(q)).length} por decidir)`;
   const vis = rows.slice(0, 300), pendVis = vis.filter(({ q }) => !peHechoEq(q));
-  const bt = document.getElementById('pe-todos'), nSel = pendVis.filter(({ q }) => !peParecido(q)).length;
+  const bt = document.getElementById('pe-todos'), nSel = pendVis.filter(({ q }) => !peParecido(q) || peSeguro(q)).length;
   if (bt) { bt.disabled = !nSel; bt.textContent = `☑️ Seleccionar los que se ven (${nSel})`; }
   const cambios = peCambios('pe-equipos');
   document.getElementById('pe-equipos').innerHTML = !all.length ? '<div class="tip">Ninguno.</div>' : `<div class="sheet-wrap"><table class="sheet"><thead><tr><th class="fx fx1">Nombre (proveedor)</th><th class="fx fx2">Partidos</th><th class="fx fx3">Competición</th><th>Ejemplos</th><th>Es el mismo que…</th><th>…o crearlo nuevo</th><th class="fxr"></th></tr></thead><tbody>${
     vis.map(({ q, i }) => {
       const hecho = peHechoEq(q);
       if (hecho) return `<tr style="opacity:.5"><td class="fx fx1"><b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td></td><td colspan="3">✔ ${mgEsc(hecho)}</td></tr>`;
-      const par = peParecido(q), dt = peDatos(q);
-      return `<tr${par ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><input type="checkbox" class="pe-chk" data-i="${i}" ${peSel.has(i) ? 'checked' : ''} onchange="peSelUno(${i}, this.checked)"> <b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}${par ? `<br><span style="font-size:11px;color:#b45309">⚠️ ¿Es ${mgEsc(par.name)} (${par.codigo})?</span>` : ''}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
-        <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" oninput="peModo('e', ${i})" placeholder="Escribe el equipo…" value="${par ? mgEsc(`${par.name} — ${par.codigo}`) : ''}" style="width:150px"> <button class="btn-secondary btn-sm" id="pe-ex-${i}" title="Vaciar: no es ninguno, es un equipo nuevo" onclick="document.getElementById('pe-ea-${i}').value = ''; peModo('e', ${i})">✕</button></td>
+      const par = peParecido(q), dt = peDatos(q), seg = par && peSeguro(q);
+      return `<tr${seg ? ' style="background:#f0fdf4"' : par ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><input type="checkbox" class="pe-chk" data-i="${i}" ${peSel.has(i) ? 'checked' : ''} onchange="peSelUno(${i}, this.checked)"> <b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}${seg ? `<br><span style="font-size:11px;color:#15803d">✓ Ya lo tienes: ${mgEsc(par.name)} (${par.codigo})</span>` : par ? `<br><span style="font-size:11px;color:#b45309">⚠️ ¿Es ${mgEsc(par.name)} (${par.codigo})?</span>` : ''}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
+        <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" oninput="peModo('e', ${i})" placeholder="Escribe el equipo…" value="${par ? mgEsc(`${par.name} — ${par.codigo}`) : ''}" style="width:150px"> <button class="btn-secondary btn-sm" id="pe-ex-${i}" title="Vaciar: no es ninguno, es un equipo nuevo" onclick="document.getElementById('pe-ea-${i}').value = ''; peModo('e', ${i})">✕</button><div id="pe-ei-${i}" style="font-size:11px;color:#6e6e73;white-space:normal;max-width:190px"></div></td>
         <td style="white-space:nowrap"><span id="pe-ef-${i}"><input id="pe-en-${i}" value="${mgEsc(dt.nombre)}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(dt.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
           <br><select id="pe-es-${i}" onchange="peAjustarCodigo(${i})"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>
           <input id="pe-ep-${i}" value="${mgEsc(q.pais)}" placeholder="país" oninput="peAjustarCodigo(${i})" style="width:42px;text-transform:uppercase${q.pais ? '' : ';border:2px solid #f59e0b'}" maxlength="2" title="País en 2 letras (BR, AR, ES…)">
           <label title="Crear también su colección" style="font-size:12px"><input type="checkbox" id="pe-ecol-${i}" checked> con colección</label><br>
+          📁 <input id="pe-eco-${i}" list="ap-cols" value="${mgEsc(peColEquipo(q, dt.nombre)?.title || '')}" placeholder="se crea una nueva" title="Si el equipo ya tiene colección en la tienda, sale aquí y se enlaza. Vacío: se crea una nueva." style="width:210px"><br>
           📍 <input id="pe-eci-${i}" value="${mgEsc(dt.ciudad)}" placeholder="ciudad" title="Ciudad donde juega en casa" style="width:150px"> ${peBola(dt.c1)} ${peBola(dt.c2)}${dt.c1 ? '' : ' <span style="font-size:11px;color:#b45309">sin colores</span>'}</span></td>
         <td class="fxr" style="white-space:nowrap"><button class="btn-primary btn-sm" id="pe-eb-${i}" onclick="peUnaVez('e${i}', this, () => peEsAlias(${i}) ? peAlias(${i}) : peCrear(${i}))">➕ Crear</button></td></tr>`;
     }).join('')}</tbody></table></div>${rows.length > 300 ? `<div class="tip">Se muestran 300 de ${rows.length}: usa el filtro.</div>` : ''}`;
@@ -1956,7 +1987,7 @@ function peSelUno(i, on) { on ? peSel.add(i) : peSel.delete(i); peBotonMasivo();
 // Seleccionar todos: los que se ven con el filtro, sin hechos ni posibles duplicados.
 function peSelTodos(on) {
   const vis = peFiltrados().slice(0, 300).filter(({ q }) => !peHechoEq(q));
-  vis.forEach(({ q, i }) => { if (on && !peParecido(q)) peSel.add(i); else if (!on) peSel.delete(i); });
+  vis.forEach(({ q, i }) => { if (on && (!peParecido(q) || peSeguro(q))) peSel.add(i); else if (!on) peSel.delete(i); });
   document.querySelectorAll('#pe-equipos .pe-chk').forEach(c => { c.checked = peSel.has(+c.dataset.i); });
   peBotonMasivo();
 }
@@ -1967,7 +1998,7 @@ async function peCrearMasivo() {
   const deAlias = ids.filter(peEsAlias), malos = deAlias.filter(i => !peBuscarPart(peAliasTxt(i)));
   if (malos.length) { alert(`Elige de la lista el equipo en «Es el mismo que…» (o vacíalo con ✕): ${malos.map(i => peData.equipos[i].nombre).join(', ')}`); return; }
   if (!confirm(`Se va a hacer lo que dice el botón azul de cada fila: ${ids.length - deAlias.length} equipos nuevos${deAlias.length ? ` y ${deAlias.length} enlazados a un equipo que ya tienes` : ''}. ¿Seguir?`)) return;
-  const datos = ids.map(i => ({ i, alias: deAlias.includes(i), name: document.getElementById('pe-en-' + i)?.value, codigo: document.getElementById('pe-ec-' + i)?.value, sexo: document.getElementById('pe-es-' + i)?.value, pais: document.getElementById('pe-ep-' + i)?.value, ciudad: document.getElementById('pe-eci-' + i)?.value, col: document.getElementById('pe-ecol-' + i)?.checked }));
+  const datos = ids.map(i => ({ i, alias: deAlias.includes(i), name: document.getElementById('pe-en-' + i)?.value, codigo: document.getElementById('pe-ec-' + i)?.value, sexo: document.getElementById('pe-es-' + i)?.value, pais: document.getElementById('pe-ep-' + i)?.value, ciudad: document.getElementById('pe-eci-' + i)?.value, colTxt: document.getElementById('pe-eco-' + i)?.value, col: document.getElementById('pe-ecol-' + i)?.checked }));
   const b = document.getElementById('pe-masivo'); b.disabled = true;
   let ok = 0, ko = 0;
   for (const d of datos) {
@@ -1991,7 +2022,7 @@ function peModo(tipo, i) {
   const $ = x => document.getElementById(`pe-${x}-${i}`), corto = s => s.length > 26 ? s.slice(0, 25) + '…' : s;
   if (tipo === 'c') {
     const b = $('cb'); if (!b || peEnCurso.has('c' + i)) return;
-    const colYa = $('ca').value === 'col' ? peColDe(peData.competiciones[i].nombre) : null;
+    const colYa = $('ca').value === 'col' ? peColDe(peData.competiciones[i].nombre, peData.competiciones[i].pais) : null;
     const x = colYa ? { name: peNomCol(colYa) } : peComps.find(y => y.id === $('ca').value);
     peApagar([$('cn'), $('ct'), $('cno'), $('ces')], !!x);
     b.textContent = x ? `🔗 Es ${corto(x.name)}` : '✅ Sí, añadir'; return;
@@ -2000,6 +2031,7 @@ function peModo(tipo, i) {
   const v = peAliasTxt(i), p = v ? peBuscarPart(v) : null;
   peApagar([...$('ef').querySelectorAll('input,select')], !!v); $('ef').style.opacity = v ? .35 : '';
   $('ex').style.visibility = v ? '' : 'hidden';
+  $('ei').textContent = p && !p.col ? (() => { const c = peColPart(p); return c ? `📁 Se enlaza con «${c.title}»` : `📁 No tiene colección: se crea «${p.name} Tickets»`; })() : '';
   b.textContent = !v ? '➕ Crear' : p ? `🔗 Es ${corto(p.name)} (${p.codigo.slice(5, 7)})` : '🔗 Elige de la lista'; b.disabled = !!v && !p;
 }
 function peCompOk(i, btn) { const v = document.getElementById('pe-ca-' + i).value; return v && v !== 'col' ? peCompAlias(i, btn) : peUnaVez('c' + i, btn, () => peCompeticion(i, true)); }
@@ -2018,11 +2050,18 @@ async function peAlias(i) {
   const q = peData.equipos[i], p = peBuscarPart(peAliasTxt(i));
   if (!p) { peLog('⚠️ Elige el equipo de la lista que aparece al escribir'); return false; }
   try {
-    const alias = [...new Set([...p.alias, q.nombre])];
-    const d = await mgGQL(`mutation($id:ID!, $m: MetaobjectUpdateInput!){ metaobjectUpdate(id:$id, metaobject:$m){ userErrors{ field message } } }`, { id: p.id, m: { fields: [{ key: 'alias', value: JSON.stringify(alias) }] } });
+    const alias = [...new Set([...p.alias, q.nombre])], dt = peDatos(q), colYa = p.col ? null : peColPart(p);
+    const fields = [{ key: 'alias', value: JSON.stringify(alias) }]; // y lo que le falte: ciudad, colores y colección
+    if (!p.ciudad && dt.ciudad) fields.push({ key: 'ciudad', value: dt.ciudad });
+    if (!p.color && dt.c1) { fields.push({ key: 'color', value: dt.c1 }); if (!p.color2 && dt.c2) fields.push({ key: 'color_secundario', value: dt.c2 }); }
+    if (colYa) fields.push({ key: 'coleccion', value: colYa.id });
+    const d = await mgGQL(`mutation($id:ID!, $m: MetaobjectUpdateInput!){ metaobjectUpdate(id:$id, metaobject:$m){ userErrors{ field message } } }`, { id: p.id, m: { fields } });
     const err = d.metaobjectUpdate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
-    p.alias = alias; peMarcar('e', q.nombre, `alias de ${p.name} (${p.codigo})`);
-    peLog(`✔ «${q.nombre}» guardado como alias de ${p.name} (${p.codigo})`); peRenderEquipos();
+    p.alias = alias; if (!p.ciudad) p.ciudad = dt.ciudad; if (colYa) { p.col = colYa.id; peLibres = null; }
+    let txt = colYa ? ` + colección «${colYa.title}»` : '';
+    if (!p.col) { try { txt = ' + ' + await peCrearColeccion(p.id, p.name); p.col = 'nueva'; } catch (e) { txt = ' (sin colección: ' + e.message + ')'; } }
+    peMarcar('e', q.nombre, `es ${p.name} (${p.codigo})${txt}`);
+    peLog(`✔ «${q.nombre}» es ${p.name} (${p.codigo})${txt}`); peRenderEquipos();
     return true;
   } catch (e) { peLog('❌ ' + q.nombre + ': ' + e.message); return false; }
 }
@@ -2066,7 +2105,7 @@ function peAjustarCodigo(i) {
 }
 async function peCrear(i, dato) {
   const q = peData.equipos[i], masivo = !!dato;
-  const v = k => (dato ? dato[k] : document.getElementById({ name: 'pe-en-', codigo: 'pe-ec-', sexo: 'pe-es-', pais: 'pe-ep-', ciudad: 'pe-eci-' }[k] + i).value) || '';
+  const v = k => (dato ? dato[k] : document.getElementById({ name: 'pe-en-', codigo: 'pe-ec-', sexo: 'pe-es-', pais: 'pe-ep-', ciudad: 'pe-eci-', colTxt: 'pe-eco-' }[k] + i).value) || '';
   const name = v('name').trim(), sexo = v('sexo'), pais = v('pais').trim().toUpperCase();
   const conColeccion = dato ? !!dato.col : !!document.getElementById('pe-ecol-' + i)?.checked;
   let codigo = v('codigo').trim().toUpperCase();
@@ -2081,9 +2120,12 @@ async function peCrear(i, dato) {
     if (!libre) { peLog(`⚠️ ${q.nombre}: el código ${codigo} ya existe`); return false; }
     peLog(`ℹ️ ${q.nombre}: ${codigo} ya existía, se usa ${libre}`); codigo = libre;
   }
+  const colTxt = conColeccion ? v('colTxt').trim() : '', colYa = colTxt ? (apCols || []).find(x => x.title === colTxt) : null;
+  if (colTxt && !colYa) { peLog(`⚠️ ${q.nombre}: no encuentro la colección «${colTxt}». Elígela de la lista o deja el campo vacío. No se ha creado.`); if (!masivo) alert(`${q.nombre}: no encuentro la colección «${colTxt}». Elígela de la lista o deja el campo vacío.`); return false; }
   try {
     const fields = [{ key: 'name', value: name }, { key: 'nombre_web', value: name }, { key: 'tipo', value: 'Equipo' }, { key: 'codigo', value: codigo }, { key: 'sexo', value: sexo }, { key: 'pais', value: pais || codigo.slice(5, 7) }, { key: 'alias', value: JSON.stringify([q.nombre]) }];
     const dt = peDatos(q), ciudad = v('ciudad').trim();
+    if (colYa) fields.push({ key: 'coleccion', value: colYa.id });
     if (ciudad) fields.push({ key: 'ciudad', value: ciudad });
     if (dt.c1) fields.push({ key: 'color', value: dt.c1 });
     if (dt.c2) fields.push({ key: 'color_secundario', value: dt.c2 });
@@ -2091,9 +2133,10 @@ async function peCrear(i, dato) {
     const d = await mgGQL(`mutation($m: MetaobjectCreateInput!){ metaobjectCreate(metaobject:$m){ metaobject{ id } userErrors{ field message } } }`, { m: { type: 'participant', handle: codigo.toLowerCase(), fields } });
     const err = d.metaobjectCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));
     const pid = d.metaobjectCreate.metaobject.id;
-    peParts.push({ id: pid, name, codigo, alias: [q.nombre], pais });
+    peParts.push({ id: pid, name, codigo, alias: [q.nombre], pais, col: colYa?.id || '' });
     let txtCol = '';
-    if (conColeccion) {
+    if (colYa) { txtCol = ` + colección «${colYa.title}» (ya la tenías; esta noche se le añaden los partidos)`; peLibres = null; }
+    else if (conColeccion) {
       try { txtCol = ' + ' + await peCrearColeccion(pid, name); }
       catch (e) { txtCol = ' (sin colección: ' + e.message + ')'; }
     }
