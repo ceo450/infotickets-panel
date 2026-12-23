@@ -1,7 +1,7 @@
 // Pendientes para la pestaña 🧩 Pendientes del panel (21 dic): lo que la sincronización deja fuera
 // por competición y los equipos que faltan en la lista, para que Miquel decida sí o no.
 // Se guarda en un campo de la tienda: shop.metafield sync.pendientes_<proveedor> (JSON).
-import { WOMEN, norm } from './participants.mjs';
+import { WOMEN, norm, esRelleno, esMundialFemenino } from './participants.mjs';
 import { buscarCompeticion } from './match.mjs';
 
 const top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
@@ -35,10 +35,11 @@ export function pendientes(rows, { proveedor, ejecucion, fecha, lista = null }) 
       comps.set(k, c);
     }
     if (r.accion === 'revisar') for (const nombre of r.faltan || []) {
-      const k = norm(nombre);
-      if (!k || /^tbd\b|to be (confirmed|decided)|por definir/.test(k)) continue;
-      const q = equipos.get(k) || { nombre, partidos: 0, paises: new Map(), otros: new Map(), comps: new Map(), ejemplos: [], femenino: WOMEN.test(norm(`${nombre} ${e.competicion || ''}`)) };
-      q.partidos++; inc(q.comps, e.competicion);
+      const mundial = esMundialFemenino(e), comp = e.competicion || (mundial ? 'Mundial femenino 2027' : '');
+      const k = norm(nombre) + (mundial ? '|F' : '');
+      if (!norm(nombre) || esRelleno(nombre)) continue;
+      const q = equipos.get(k) || { nombre, partidos: 0, paises: new Map(), otros: new Map(), comps: new Map(), ejemplos: [], femenino: mundial || WOMEN.test(norm(`${nombre} ${e.competicion || ''}`)) };
+      q.partidos++; inc(q.comps, comp);
       if (nombre === e.home) inc(q.paises, e.country); else inc(q.otros, e.country); // país: donde juega en casa (si no, donde juega)
       if (q.ejemplos.length < 3) q.ejemplos.push(ejemplo(e));
       equipos.set(k, q);

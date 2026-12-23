@@ -15,7 +15,7 @@
 //   quitar      la ficha tiene el proveedor activo pero el evento ya no está en su catálogo
 //   fuera       no se trabaja (no es fútbol, ya jugado…)
 
-import { buildIndex, findParticipant, norm, WOMEN, isFinalOrTbd } from './participants.mjs';
+import { buildIndex, findParticipant, norm, WOMEN, isFinalOrTbd, esMundialFemenino } from './participants.mjs';
 
 export const VENTANA_DIAS = 7; // margen para detectar un cambio de fecha
 
@@ -150,7 +150,8 @@ export function plan(events, { supplier, products, participants, today, ventana 
     // 2) Equipos
     if (!ev.home || !ev.away) { add('revisar', ev, { motivo: 'el proveedor no da local y visitante' }); continue; }
     const ctx = `${ev.name} ${ev.comp || ''}`;
-    const L = findParticipant(idx, ev.home, ctx), V = findParticipant(idx, ev.away, ctx);
+    const ctxW = esMundialFemenino(ev) ? ctx + ' women' : ctx;
+    const L = findParticipant(idx, ev.home, ctxW), V = findParticipant(idx, ev.away, ctxW);
     if (L.err && V.err && competiciones) {
       const c = buscarCompeticion(competiciones, ev.comp);
       if (!c) { add('fuera', ev, { motivo: `competición que no trabajas: ${ev.comp || 'sin competición'}`, competicionFuera: ev.comp || 'sin competición' }); continue; }
@@ -163,7 +164,7 @@ export function plan(events, { supplier, products, participants, today, ventana 
       continue;
     }
     if (L.p.id === V.p.id) { add('revisar', ev, { motivo: 'local y visitante son el mismo participante' }); continue; }
-    const women = WOMEN.test(norm(`${ev.name} ${ev.home} ${ev.away}`));
+    const women = esMundialFemenino(ev) || WOMEN.test(norm(`${ev.name} ${ev.home} ${ev.away}`));
     const wrong = [L.p, V.p].filter(p => !isFinalOrTbd(p) && (p.codigo || '')[3] !== (women ? 'F' : 'M'));
     if (wrong.length) { add('revisar', ev, { motivo: `partido ${women ? 'femenino' : 'masculino'}, pero ${wrong.map(p => `${p.name} (${p.codigo})`).join(' y ')} es del otro` }); continue; }
     const equipos = { local: `${L.p.name} (${L.p.codigo})`, visitante: `${V.p.name} (${V.p.codigo})` };

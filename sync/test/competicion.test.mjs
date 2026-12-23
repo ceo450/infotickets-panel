@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { competicionDeHtml as c } from '../suppliers/fta.mjs';
+import { WOMEN, norm, esMundialFemenino } from '../lib/participants.mjs';
 import { pendientes } from '../lib/pendientes.mjs';
 const html = `<ul><li>07/Feb (TBC) <a href="/a">Carioca Championship Flamengo vs Fluminense From 47 USD</a></li>
 <li>04/Apr (TBC) <a href="/b">Brazilian Championship A Series Flamengo vs Cruzeiro</a></li>
@@ -24,4 +25,16 @@ test('pendientes: competición que no está en la lista con equipos conocidos', 
   const row = competicion => ({ accion: 'crear', propuesta: {}, local: 'Santos FC (SANMABR1)', evento: { competicion, home: 'a', away: 'b', date: '2027-01-01' } });
   const p = pendientes([row('Carioca Championship'), row('Serie X')], { proveedor: 'FTA', lista: [{ name: 'Serie X', alias: [], activa: true }] });
   assert.deepEqual(p.competiciones.map(x => [x.nombre, x.conEquipos, x.pais]), [['Carioca Championship', true, 'BR']]);
+});
+test('Mundial femenino 2027: selecciones sin decir que son femeninas', () => {
+  const ev = (home, away, date) => ({ home, away, date });
+  assert.ok(esMundialFemenino(ev('España', 'Malawi', '2027-07-01')));
+  assert.ok(esMundialFemenino(ev('Seleção Brasileira Feminina', 'Nueva Zelanda', '2027-06-24')));
+  assert.ok(esMundialFemenino(ev('To Be Defined', 'China', '2027-07-01')));
+  assert.ok(!esMundialFemenino(ev('España', 'Malawi', '2027-09-01')));
+  assert.ok(!esMundialFemenino(ev('Flamengo', 'Cruzeiro', '2027-07-01')));
+  assert.ok(!esMundialFemenino(ev('TBC Perfomer', 'To Be Defined', '2027-07-11')));
+  assert.ok(WOMEN.test(norm('Selección Argentina Femenina')));
+  const p = pendientes([{ accion: 'revisar', evento: ev('España', 'TBC Perfomer', '2027-07-01'), faltan: ['España', 'TBC Perfomer'] }], { proveedor: 'FTA' });
+  assert.deepEqual(p.equipos.map(q => [q.nombre, q.sexo, q.competiciones[0]]), [['España', 'F', 'Mundial femenino 2027']]);
 });

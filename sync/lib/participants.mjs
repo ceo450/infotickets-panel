@@ -6,7 +6,23 @@ export function norm(s) {
     .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
-export const WOMEN = /\b(women|womens|woman|femenino|feminino|femenil|femeni|feminin|feminine|frauen|femminile|ladies|wfc|w f c|liga f)\b/i;
+export const WOMEN = /\b(women|womens|woman|femenin[oa]|feminin[oa]|femenil|femeni|feminin|feminine|frauen|femminile|ladies|wfc|w f c|liga f)\b/i;
+
+// Mundial femenino 2027 (Brasil, 24 jun – 25 jul): los proveedores ponen «España vs Malawi» sin decir que es
+// femenino. En esas fechas, un partido entre dos selecciones se trata como femenino (23 dic), para no mezclarlo
+// nunca con la selección masculina.
+const PAISES = new Set(['inglaterra', 'escocia', 'gales', 'irlanda del norte', 'estados unidos', 'england', 'scotland', 'wales', 'northern ireland', 'usa', 'united states', 'holanda', 'netherlands', 'corea del sur', 'corea del norte', 'south korea', 'north korea', 'korea republic', 'costa de marfil', 'republica checa', 'czech republic', 'turkey']);
+for (const l of ['es', 'en', 'pt']) {
+  const n = new Intl.DisplayNames([l], { type: 'region', fallback: 'none' });
+  for (let a = 65; a < 91; a++) for (let b = 65; b < 91; b++) { const x = n.of(String.fromCharCode(a, b)); if (x) PAISES.add(norm(x)); }
+}
+export const esRelleno = n => /^(tbd|tbc)\b|to be (confirmed|decided|defined)|por definir/.test(norm(n));
+export function esMundialFemenino(ev) {
+  const d = ev?.date || '';
+  if (d < '2027-06-24' || d > '2027-07-25') return false;
+  const sel = n => PAISES.has(norm(n)) || /^sele[cç][cç]?[ia][oã]o? |^seleccion |^selecao /.test(norm(n) + ' ');
+  return [ev.home, ev.away].some(sel) && [ev.home, ev.away].every(n => sel(n) || esRelleno(n));
+}
 
 // p: { id, name, codigo, alias[], coleccion (gid o null) }
 export function buildIndex(parts) {
