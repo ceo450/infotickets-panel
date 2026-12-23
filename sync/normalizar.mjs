@@ -638,7 +638,7 @@ async function codigosEs() {
   do {
     const d = await gql(`query($a:String){ products(first:100, after:$a, query:"status:active OR status:draft"){ pageInfo{ hasNextPage endCursor }
       nodes{ title status pais: metafield(namespace:"custom", key:"country"){ id value translations(locale:"es"){ key value } }
-        estado: metafield(namespace:"suppliers", key:"ticombo_estado"){ id value translations(locale:"es"){ key value } } } } }`, { a: after });
+        estado: metafield(namespace:"suppliers", key:"ticombo_estado"){ id value translations(locale:"es"){ key value } } } } }`, { a: after }, V2026);
     for (const n of d.products.nodes) {
       fichas++;
       for (const campo of ['pais', 'estado']) filas.push(...codigosCambiados(n, campo));
@@ -658,7 +658,7 @@ async function codigosEs() {
     const lote = hacer.slice(i, i + 10);
     try {
       const d = await gql(`mutation(${lote.map((_, k) => `$t${k}:String!`).join(', ')}){ ${lote.map((f, k) => `m${k}: translationsRegister(resourceId:"${f.id}", translations:[{ key:"value", locale:"es", value:$t${k}, translatableContentDigest:"${crypto.createHash('sha256').update(f.valor).digest('hex')}" }]){ userErrors{ message } }`).join('\n')} }`,
-        Object.fromEntries(lote.map((f, k) => [`t${k}`, f.valor])));
+        Object.fromEntries(lote.map((f, k) => [`t${k}`, f.valor])), V2026);
       lote.forEach((f, k) => { const e = d[`m${k}`].userErrors; if (e.length) { ko++; log(`❌ ${f.title}: ${e[0].message}`); } else { ok++; deshacer.campos.push({ id: f.id, valor: f.valor, antes: f.antes }); } });
     } catch (e) { ko += lote.length; log(`❌ lote: ${e.message}`); }
     guardar('deshacer.json', deshacer);
