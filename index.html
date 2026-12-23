@@ -1601,7 +1601,7 @@ async function apApply(accion) {
   document.getElementById('ap-progress').textContent = `🏁 ${ok} hechas · ${ko} errores · quedan ${apRows.length} pendientes.`;
   document.getElementById('ap-load-btn').disabled = false;
 }
-const NEEDED_SCOPES = ['read_products','write_products','read_metaobjects','write_metaobjects','read_metaobject_definitions','read_online_store_navigation','write_online_store_navigation'];
+const NEEDED_SCOPES = ['read_products','write_products','read_metaobjects','write_metaobjects','read_metaobject_definitions','read_online_store_navigation','write_online_store_navigation','read_publications','write_publications'];
 async function checkScopes() {
   const out = document.getElementById('scopes-result');
   out.textContent = '⏳ Pidiendo una clave nueva a Shopify…';
@@ -1716,7 +1716,7 @@ function peRenderComps() {
       const i = c.i, hecho = hechoDe(c), enEspera = !hecho && peEspera.has(c.nombre);
       const parecida = peCompParecida(c);
       const nombre = `${c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePaisComp(c.pais, c.nombre)})` : ''}`;
-      return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><b>${mgEsc(c.nombre)}</b><br>${peProv(c.proveedores)}${c.conEquipos ? ' <span class="badge badge-hot" title="Hay eventos de tus equipos que no se pueden aprobar hasta decidir esta competición">frena eventos tuyos</span>' : ''}${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td class="fx fx2">${c.partidos}</td><td class="fx fx3">${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
+      return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><b>${mgEsc(c.nombre)}</b><br>${peProv(c.proveedores)}${c.conEquipos ? ' <span class="badge badge-hot" title="Son partidos de equipos que ya tienes. No se pueden aprobar hasta que digas qué competición es">⏸ ${c.partidos} partidos tuyos esperan esto</span>' : ''}${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td class="fx fx2">${c.partidos}</td><td class="fx fx3">${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
         <td style="white-space:nowrap">${hecho ? '' : `<select id="pe-ca-${i}" style="max-width:190px"><option value="">— Elige —</option>${[...peComps].sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${mgEsc(x.id)}"${parecida === x ? ' selected' : ''}>${mgEsc(x.name)}</option>`).join('')}</select> <button class="btn-secondary btn-sm" onclick="peCompAlias(${i}, this)">✔</button>`}</td>
         <td>${hecho ? '' : `<input id="pe-cn-${i}" value="${mgEsc(nombre)}" style="min-width:220px">`}</td>
         <td>${hecho ? '' : `<select id="pe-ct-${i}">${['Liga', 'Copa', 'Internacional'].map(x => `<option${x === c.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select>`}</td>
@@ -1891,7 +1891,7 @@ async function peCrearColeccion(participantId, nombre) {
     if (!pePubOnline) throw new Error('no encuentro la tienda online');
     const r = await mgGQL(`mutation($id:ID!, $p:[PublicationInput!]!){ publishablePublish(id:$id, input:$p){ userErrors{ message } } }`, { id: col.id, p: [{ publicationId: pePubOnline }] });
     if (r.publishablePublish.userErrors.length) throw new Error(r.publishablePublish.userErrors[0].message);
-  } catch (e) { pePubOnline = pePubOnline || null; pub = ' (sin publicar: publícala en Shopify)'; }
+  } catch (e) { pePubOnline = pePubOnline || null; pub = ` (creada, pero no visible en la web: ${/access|denied|scope/i.test(e.message) ? 'a la app del panel le falta el permiso de publicar, write_publications' : e.message})`; }
   return `colección /collections/${col.handle}${pub}`;
 }
 // El código sigue al país y al sexo de la fila (23 dic): si pones BR, VILMAXX1 pasa a VILMABR1.

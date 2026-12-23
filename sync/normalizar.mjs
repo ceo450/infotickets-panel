@@ -669,6 +669,9 @@ async function codigosEs() {
 
 // ---------- Equipos sin colección enlazada que quizá ya la tienen (23 dic, solo lectura) ----------
 async function coleccionesSinEnlazar() {
+  // Permisos de la app del panel (23 dic): para publicar colecciones hace falta read/write_publications.
+  const sc = await gql(`{ currentAppInstallation{ accessScopes{ handle } } }`);
+  log('PERMISOS: ' + sc.currentAppInstallation.accessScopes.map(a => a.handle).join(', '));
   const participants = await loadParticipants();
   const cols = []; let after = null;
   do {
