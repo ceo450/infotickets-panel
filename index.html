@@ -283,6 +283,7 @@
       <div class="zona-tit">🔍 1. Qué quieres ver <span>(filtros: no cambian nada)</span></div>
       <div class="zona-fila">
         <select id="pe-fcomp" onchange="peRenderEquipos()" style="min-width:240px"><option value="">Todas las competiciones</option></select>
+        <select id="pe-festado" onchange="peRenderEquipos()"><option value="">Todos los colores</option><option value="verde">🟢 Ya lo tienes</option><option value="blanco">⚪ Nuevo</option><option value="amarillo">🟡 Dudoso</option><option value="hecho">✔ Ya resueltos</option></select>
         <input id="pe-filtro" placeholder="Filtrar por nombre…" oninput="peRenderEquipos()" style="min-width:220px">
         <button class="btn-secondary" id="pe-todos" onclick="peSelTodos(true)" disabled>☑️ Seleccionar los que se ven</button>
         <button class="btn-secondary" onclick="peSelTodos(false)">☐ Quitar selección</button>
@@ -1939,9 +1940,10 @@ function peParecidoCalc(q) {
 }
 let peSel = new Set();
 function peFiltrados() {
-  const all = peData?.equipos || [], f = peNorm(document.getElementById('pe-filtro')?.value || ''), comp = document.getElementById('pe-fcomp')?.value || '', prov = document.getElementById('pe-fprov')?.value || '';
-  return all.map((q, i) => ({ q, i })).filter(({ q }) => (!f || peNorm(`${q.nombre} ${q.competiciones.join(' ')}`).includes(f)) && (!comp || q.competiciones.includes(comp)) && (!prov || q.proveedores.includes(prov)));
+  const all = peData?.equipos || [], f = peNorm(document.getElementById('pe-filtro')?.value || ''), comp = document.getElementById('pe-fcomp')?.value || '', prov = document.getElementById('pe-fprov')?.value || '', est = document.getElementById('pe-festado')?.value || '';
+  return all.map((q, i) => ({ q, i })).filter(({ q }) => (!f || peNorm(`${q.nombre} ${q.competiciones.join(' ')}`).includes(f)) && (!comp || q.competiciones.includes(comp)) && (!prov || q.proveedores.includes(prov)) && (!est || peEstado(q) === est));
 }
+function peEstado(q) { return peHechoEq(q) ? 'hecho' : peSeguro(q) ? 'verde' : peParecido(q) ? 'amarillo' : 'blanco'; }
 function peConocido(q) { return peParts.find(p => [p.name, ...p.alias].some(x => peNorm(x) === peNorm(q.nombre))); }
 function peHechoEq(q) { return peHechos['e|' + q.nombre] || (peConocido(q) ? `ya está (${peConocido(q).codigo})` : ''); }
 function peRenderEquipos() {
@@ -1952,6 +1954,11 @@ function peRenderEquipos() {
   if (sel && sel.options.length <= 1 && all.length) {
     const m = new Map(); all.forEach(q => q.competiciones.forEach(c => c && m.set(c, (m.get(c) || 0) + 1)));
     sel.innerHTML = '<option value="">Todas las competiciones</option>' + [...m].sort((a, b) => b[1] - a[1]).map(([c, n]) => `<option value="${mgEsc(c)}">${mgEsc(c)} (${n})</option>`).join('');
+  }
+  const fe = document.getElementById('pe-festado');
+  if (fe) {
+    const v = fe.value; fe.value = ''; const n = {}; peFiltrados().forEach(({ q }) => { const e = peEstado(q); n[e] = (n[e] || 0) + 1; }); fe.value = v;
+    [...fe.options].forEach(o => { o.dataset.t ||= o.textContent; o.textContent = o.value ? `${o.dataset.t} (${n[o.value] || 0})` : o.dataset.t; });
   }
   const rows = peFiltrados();
   document.getElementById('pe-ne').textContent = `(${all.filter(q => !peHechoEq(q)).length} por decidir)`;
