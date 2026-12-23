@@ -38,3 +38,8 @@ test('Mundial femenino 2027: selecciones sin decir que son femeninas', () => {
   const p = pendientes([{ accion: 'revisar', evento: ev('España', 'TBC Perfomer', '2027-07-01'), faltan: ['España', 'TBC Perfomer'] }], { proveedor: 'FTA' });
   assert.deepEqual(p.equipos.map(q => [q.nombre, q.sexo, q.competiciones[0]]), [['España', 'F', 'Mundial femenino 2027']]);
 });
+test('pendientes: ciudad donde juega en casa el equipo que falta', () => {
+  const ev = { home: 'Equipo X', away: 'Y', city: 'Dresden', country: 'DE', date: '2027-02-01' };
+  const p = pendientes([{ accion: 'revisar', evento: ev, faltan: ['Equipo X', 'Y'] }], { proveedor: 'T' });
+  assert.deepEqual(p.equipos.map(q => q.ciudad), ['Dresden', undefined]);
+});

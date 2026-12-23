@@ -1735,7 +1735,7 @@ async function peLoad(forzar) {
     const c = await mgGQL(`{ metaobjects(type:"competition", first:250){ nodes{ id name:field(key:"name"){value} alias:field(key:"alias"){value} activa:field(key:"activa"){value} } } }`);
     peComps = c.metaobjects.nodes.map(n => { let alias = []; try { alias = JSON.parse(n.alias?.value || '[]'); } catch (e) {} return { id: n.id, name: n.name?.value || '', alias, activa: n.activa?.value !== 'false' }; });
     document.getElementById('pe-parts').innerHTML = peParts.filter(p => !/XX\d$/.test(p.codigo)).map(p => `<option value="${mgEsc(p.name)} — ${p.codigo}">`).join('');
-    await apLoadCols().catch(() => {});
+    await apLoadCols().catch(() => {}); await peCargarEq();
     est.innerHTML = `Última lectura: ${listas.map(l => `${mgEsc(l.proveedor)}, ${new Date(l.fecha).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`).join(' · ')} · ${peParts.length} participantes · ${peComps.length} competiciones en la lista`;
     peSel = new Set(); const fc = document.getElementById('pe-fcomp'); if (fc) fc.innerHTML = '<option value="">Todas las competiciones</option>';
     cfRender();
@@ -1746,6 +1746,11 @@ async function peLoad(forzar) {
 // ── CARGAR TODO ESTA NOCHE (23 dic, idea de Miquel) ──
 // Solo deja la petición apuntada en la tienda (sync.carga_forzada); la carga de la noche la lee (sync/lib/forzada.mjs).
 let cfPet = null, cfCola = null;
+// Nombre limpio, ciudad y colores de los equipos más habituales (equipos.json, 23 dic): se rellenan solos al crear.
+let peEq = null;
+async function peCargarEq() { if (!peEq) { try { peEq = await (await fetch('equipos.json')).json(); } catch (e) { peEq = {}; } } }
+function peDatos(q) { const [nombre, ciudad, c1, c2] = (peEq || {})[peNorm(q.nombre)] || []; return { nombre: nombre || peLimpio(q.nombre), ciudad: ciudad || q.ciudad || '', c1: c1 || '', c2: c2 || '' }; }
+function peBola(c) { return `<span title="${c || 'sin color'}" style="display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid #c7c7cc;vertical-align:middle;background:${c || 'repeating-linear-gradient(45deg,#eee 0 3px,#ccc 3px 6px)'}"></span>`; }
 const CF_PROV = { fta: 'FTA Tickets', ticombo: 'Ticombo' };
 function cfRender() {
   const s = document.getElementById('cf-comp'), v = s.value;
@@ -1802,7 +1807,7 @@ function peRenderComps() {
     rows.map(c => {
       const i = c.i, hecho = hechoDe(c), enEspera = !hecho && peEspera.has(c.nombre);
       const parecida = peCompParecida(c), colYa = parecida ? null : peColDe(c.nombre); // colYa: tienes la colección, pero aún no está en la lista
-      const nombre = `${c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePaisComp(c.pais, c.nombre)})` : ''}`;
+      const nombre = `${c.pais ? c.nombre.replace(/^(French|German|Italian|Spanish|Austrian|Czech|Dutch|Portuguese|Turkish|Scottish|Belgian|Swiss|Danish)\s+(?=(Ligue|Bundesliga|Serie|Liga|Superliga|Premier|Pro|Super)\b)/i, '').replace(/^Copa Del Rey$/, 'Copa del Rey') : c.nombre}${c.pais && c.tipo !== 'Internacional' ? ` (${pePaisComp(c.pais, c.nombre)})` : ''}`;
       return `<tr${hecho ? ' style="opacity:.5"' : enEspera ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><b>${mgEsc(c.nombre)}</b><br>${peProv(c.proveedores)}${c.conEquipos ? ` <span class="badge badge-hot" title="Son partidos de equipos que ya tienes. No se pueden aprobar hasta que digas qué competición es">⏸ ${c.partidos === 1 ? '1 partido tuyo espera' : c.partidos + ' partidos tuyos esperan'}</span>` : ''}${enEspera ? ' <span class="badge badge-warn">⏸ en espera</span>' : ''}</td><td class="fx fx2">${c.partidos}</td><td class="fx fx3">${mgEsc(c.pais)}</td><td style="font-size:11px">${c.ejemplos.map(mgEsc).join('<br>')}</td>
         <td style="white-space:nowrap">${hecho ? '' : `<select id="pe-ca-${i}" onchange="peModo('c', ${i})" style="max-width:190px"><option value="">— Ninguna, es nueva —</option>${colYa ? `<option value="col" selected>${mgEsc(peNomCol(colYa))}</option>` : ''}${[...peComps].sort((a, b) => a.name.localeCompare(b.name)).map(x => `<option value="${mgEsc(x.id)}"${parecida === x ? ' selected' : ''}>${mgEsc(x.name)}</option>`).join('')}</select>`}</td>
         <td>${hecho ? '' : `<input id="pe-cn-${i}" value="${mgEsc(nombre)}" style="min-width:220px"><br><select id="pe-ct-${i}">${['Liga', 'Copa', 'Internacional'].map(x => `<option${x === c.tipo ? ' selected' : ''}>${x}</option>`).join('')}</select>`}</td>
@@ -1928,13 +1933,14 @@ function peRenderEquipos() {
     vis.map(({ q, i }) => {
       const hecho = peHechoEq(q);
       if (hecho) return `<tr style="opacity:.5"><td class="fx fx1"><b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td></td><td colspan="3">✔ ${mgEsc(hecho)}</td></tr>`;
-      const par = peParecido(q);
+      const par = peParecido(q), dt = peDatos(q);
       return `<tr${par ? ' style="background:#fffbeb"' : ''}><td class="fx fx1"><input type="checkbox" class="pe-chk" data-i="${i}" ${peSel.has(i) ? 'checked' : ''} onchange="peSelUno(${i}, this.checked)"> <b>${mgEsc(q.nombre)}</b><br>${peProv(q.proveedores)}${par ? `<br><span style="font-size:11px;color:#b45309">⚠️ ¿Es ${mgEsc(par.name)} (${par.codigo})?</span>` : ''}</td><td class="fx fx2">${q.partidos}</td><td class="fx fx3" style="font-size:11px">${q.competiciones.map(mgEsc).join('<br>')}</td><td style="font-size:11px">${q.ejemplos.map(mgEsc).join('<br>')}</td>
         <td style="white-space:nowrap"><input id="pe-ea-${i}" list="pe-parts" oninput="peModo('e', ${i})" placeholder="Escribe el equipo…" value="${par ? mgEsc(`${par.name} — ${par.codigo}`) : ''}" style="width:150px"> <button class="btn-secondary btn-sm" id="pe-ex-${i}" title="Vaciar: no es ninguno, es un equipo nuevo" onclick="document.getElementById('pe-ea-${i}').value = ''; peModo('e', ${i})">✕</button></td>
-        <td style="white-space:nowrap"><span id="pe-ef-${i}"><input id="pe-en-${i}" value="${mgEsc(peLimpio(q.nombre))}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(q.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
+        <td style="white-space:nowrap"><span id="pe-ef-${i}"><input id="pe-en-${i}" value="${mgEsc(dt.nombre)}" style="width:150px"> <input id="pe-ec-${i}" value="${peCodigo(dt.nombre, q.sexo, q.pais)}" style="width:92px;font-family:ui-monospace,monospace" maxlength="8">
           <br><select id="pe-es-${i}" onchange="peAjustarCodigo(${i})"><option${q.sexo === 'M' ? ' selected' : ''}>M</option><option${q.sexo === 'F' ? ' selected' : ''}>F</option></select>
           <input id="pe-ep-${i}" value="${mgEsc(q.pais)}" placeholder="país" oninput="peAjustarCodigo(${i})" style="width:42px;text-transform:uppercase${q.pais ? '' : ';border:2px solid #f59e0b'}" maxlength="2" title="País en 2 letras (BR, AR, ES…)">
-          <label title="Crear también su colección" style="font-size:12px"><input type="checkbox" id="pe-ecol-${i}" checked> con colección</label></span></td>
+          <label title="Crear también su colección" style="font-size:12px"><input type="checkbox" id="pe-ecol-${i}" checked> con colección</label><br>
+          📍 <input id="pe-eci-${i}" value="${mgEsc(dt.ciudad)}" placeholder="ciudad" title="Ciudad donde juega en casa" style="width:150px"> ${peBola(dt.c1)} ${peBola(dt.c2)}${dt.c1 ? '' : ' <span style="font-size:11px;color:#b45309">sin colores</span>'}</span></td>
         <td class="fxr" style="white-space:nowrap"><button class="btn-primary btn-sm" id="pe-eb-${i}" onclick="peUnaVez('e${i}', this, () => peEsAlias(${i}) ? peAlias(${i}) : peCrear(${i}))">➕ Crear</button></td></tr>`;
     }).join('')}</tbody></table></div>${rows.length > 300 ? `<div class="tip">Se muestran 300 de ${rows.length}: usa el filtro.</div>` : ''}`;
   peReponer(cambios); pendVis.forEach(({ i }) => peModo('e', i));
@@ -1961,7 +1967,7 @@ async function peCrearMasivo() {
   const deAlias = ids.filter(peEsAlias), malos = deAlias.filter(i => !peBuscarPart(peAliasTxt(i)));
   if (malos.length) { alert(`Elige de la lista el equipo en «Es el mismo que…» (o vacíalo con ✕): ${malos.map(i => peData.equipos[i].nombre).join(', ')}`); return; }
   if (!confirm(`Se va a hacer lo que dice el botón azul de cada fila: ${ids.length - deAlias.length} equipos nuevos${deAlias.length ? ` y ${deAlias.length} enlazados a un equipo que ya tienes` : ''}. ¿Seguir?`)) return;
-  const datos = ids.map(i => ({ i, alias: deAlias.includes(i), name: document.getElementById('pe-en-' + i)?.value, codigo: document.getElementById('pe-ec-' + i)?.value, sexo: document.getElementById('pe-es-' + i)?.value, pais: document.getElementById('pe-ep-' + i)?.value, col: document.getElementById('pe-ecol-' + i)?.checked }));
+  const datos = ids.map(i => ({ i, alias: deAlias.includes(i), name: document.getElementById('pe-en-' + i)?.value, codigo: document.getElementById('pe-ec-' + i)?.value, sexo: document.getElementById('pe-es-' + i)?.value, pais: document.getElementById('pe-ep-' + i)?.value, ciudad: document.getElementById('pe-eci-' + i)?.value, col: document.getElementById('pe-ecol-' + i)?.checked }));
   const b = document.getElementById('pe-masivo'); b.disabled = true;
   let ok = 0, ko = 0;
   for (const d of datos) {
@@ -2060,7 +2066,7 @@ function peAjustarCodigo(i) {
 }
 async function peCrear(i, dato) {
   const q = peData.equipos[i], masivo = !!dato;
-  const v = k => (dato ? dato[k] : document.getElementById({ name: 'pe-en-', codigo: 'pe-ec-', sexo: 'pe-es-', pais: 'pe-ep-' }[k] + i).value) || '';
+  const v = k => (dato ? dato[k] : document.getElementById({ name: 'pe-en-', codigo: 'pe-ec-', sexo: 'pe-es-', pais: 'pe-ep-', ciudad: 'pe-eci-' }[k] + i).value) || '';
   const name = v('name').trim(), sexo = v('sexo'), pais = v('pais').trim().toUpperCase();
   const conColeccion = dato ? !!dato.col : !!document.getElementById('pe-ecol-' + i)?.checked;
   let codigo = v('codigo').trim().toUpperCase();
@@ -2077,6 +2083,10 @@ async function peCrear(i, dato) {
   }
   try {
     const fields = [{ key: 'name', value: name }, { key: 'nombre_web', value: name }, { key: 'tipo', value: 'Equipo' }, { key: 'codigo', value: codigo }, { key: 'sexo', value: sexo }, { key: 'pais', value: pais || codigo.slice(5, 7) }, { key: 'alias', value: JSON.stringify([q.nombre]) }];
+    const dt = peDatos(q), ciudad = v('ciudad').trim();
+    if (ciudad) fields.push({ key: 'ciudad', value: ciudad });
+    if (dt.c1) fields.push({ key: 'color', value: dt.c1 });
+    if (dt.c2) fields.push({ key: 'color_secundario', value: dt.c2 });
     if (codigo[4] !== 'A') fields.push({ key: 'filial', value: codigo[4] });
     const d = await mgGQL(`mutation($m: MetaobjectCreateInput!){ metaobjectCreate(metaobject:$m){ metaobject{ id } userErrors{ field message } } }`, { m: { type: 'participant', handle: codigo.toLowerCase(), fields } });
     const err = d.metaobjectCreate.userErrors; if (err.length) throw new Error(err.map(e => e.message).join('; '));

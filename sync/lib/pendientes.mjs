@@ -38,9 +38,9 @@ export function pendientes(rows, { proveedor, ejecucion, fecha, lista = null }) 
       const mundial = esMundialFemenino(e), comp = e.competicion || (mundial ? 'Mundial femenino 2027' : '');
       const k = norm(nombre) + (mundial ? '|F' : '');
       if (!norm(nombre) || esRelleno(nombre)) continue;
-      const q = equipos.get(k) || { nombre, partidos: 0, paises: new Map(), otros: new Map(), comps: new Map(), ejemplos: [], femenino: mundial || WOMEN.test(norm(`${nombre} ${e.competicion || ''}`)) };
+      const q = equipos.get(k) || { nombre, partidos: 0, paises: new Map(), otros: new Map(), ciudades: new Map(), comps: new Map(), ejemplos: [], femenino: mundial || WOMEN.test(norm(`${nombre} ${e.competicion || ''}`)) };
       q.partidos++; inc(q.comps, comp);
-      if (nombre === e.home) inc(q.paises, e.country); else inc(q.otros, e.country); // país: donde juega en casa (si no, donde juega)
+      if (nombre === e.home) { inc(q.paises, e.country); inc(q.ciudades, e.city); } else inc(q.otros, e.country); // país: donde juega en casa (si no, donde juega)
       if (q.ejemplos.length < 3) q.ejemplos.push(ejemplo(e));
       equipos.set(k, q);
     }
@@ -48,7 +48,7 @@ export function pendientes(rows, { proveedor, ejecucion, fecha, lista = null }) 
   return {
     proveedor, ejecucion, fecha,
     competiciones: [...comps.values()].sort((a, b) => !!b.conEquipos - !!a.conEquipos || b.partidos - a.partidos).map(c => ({ ...(c.conEquipos ? { conEquipos: true } : {}), nombre: c.nombre, partidos: c.partidos, pais: top(c.paises, 1)[0] || '', tipo: tipoCompeticion(c.nombre), ejemplos: c.ejemplos })),
-    equipos: [...equipos.values()].sort((a, b) => b.partidos - a.partidos).slice(0, 600).map(q => ({ nombre: q.nombre, partidos: q.partidos, pais: top(q.paises, 1)[0] || top(q.otros, 1)[0] || '', sexo: q.femenino ? 'F' : 'M', competiciones: top(q.comps, 3), ejemplos: q.ejemplos })),
+    equipos: [...equipos.values()].sort((a, b) => b.partidos - a.partidos).slice(0, 600).map(q => ({ nombre: q.nombre, partidos: q.partidos, pais: top(q.paises, 1)[0] || top(q.otros, 1)[0] || '', sexo: q.femenino ? 'F' : 'M', competiciones: top(q.comps, 3), ejemplos: q.ejemplos, ...(q.ciudades.size ? { ciudad: top(q.ciudades, 1)[0] } : {}) })),
   };
 }
 
