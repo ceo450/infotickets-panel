@@ -44,5 +44,6 @@ export const PARA_QUINCENALES = `TIMING — THIS OVERRIDES ANY EARLIER INSTRUCTI
 This article stays online for more than two weeks, so every sentence must still be true and useful 16 days from today.
 Write a broader current guide to the TARGET ENTITY: where the season, tournament, tour or calendar stands, its format, the confirmed dates and venues of the coming weeks and months, and what a fan planning a trip should know.
 Do not lead with a single recent result. Do not use a league table position, a points gap, a streak, or words such as "this week", "this weekend", "yesterday", "tomorrow", "next match" or "latest". Always write full dates with the year.
+If the TARGET ENTITY is a city, write about the city itself: several of its clubs, stadiums, arenas, concerts and big events, never just one club. If it is a league or competition, spread the examples across several clubs from different cities.
 If an edition is already over, say so plainly and write about the next confirmed edition.
 It must still be specific to this season and based on facts verified today, not a timeless encyclopedia entry.`;

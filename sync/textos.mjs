@@ -76,7 +76,7 @@ async function generar(c) {
 async function traducir(html, caduca) {
   const r = await openai({
     model: MODELO_ES, reasoning: { effort: 'low' }, max_output_tokens: 6000,
-    instructions: 'Translate this HTML article about event tickets into natural Spanish from Spain. Keep every HTML tag, name, score, date and time exactly as they are, without converting time zones. Write dates in Spanish and times in 24-hour format, with the time zone in Spanish: "7pm UK time" is "19:00 (hora del Reino Unido)", "local time" is "hora local". "Tickets" is "entradas". infotickets.com compares sellers and does not sell, so never write "comprar en infotickets.com". Add nothing, remove nothing. Return only the raw HTML.',
+    instructions: 'Translate this HTML article about event tickets into natural Spanish from Spain. Keep every HTML tag, score, date and time exactly as they are, without converting time zones. Keep the names of people, clubs and stadiums, but use the usual Spanish names of cities, countries, competitions and events (Ciudad de México, Estambul, Dublín, Gran Premio de México, Eurocopa 2028). Write dates in Spanish and times in 24-hour format, with the time zone in Spanish: "7pm UK time" is "19:00 (hora del Reino Unido)", "local time" is "hora local". "Tickets" is "entradas". infotickets.com compares sellers and does not sell, so never write "comprar en infotickets.com". Add nothing, remove nothing. Return only the raw HTML.',
     input: html.replace(/<!--[\s\S]*?-->/g, '').trim(),
   });
   const es = limpiar(r.texto, HOY, 'es', caduca), malo = problemas(es);
