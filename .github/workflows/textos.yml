@@ -14,8 +14,9 @@ name: Textos de colecciones
 #   deshacer           devuelve los textos que había antes de una ejecución (pon su número).
 on:
   # HORA: en UTC. '7 6 * * *' = 7:07 en Madrid en invierno y 8:07 en verano.
-  schedule:
-    - cron: '7 6 * * *'
+  # PASADA DIARIA EN PAUSA hasta que Miquel apruebe el primer lanzamiento (24 dic 2026). Para activarla, quitar las dos almohadillas:
+  # schedule:
+  #   - cron: '7 6 * * *'
   workflow_dispatch:
     inputs:
       modo:
