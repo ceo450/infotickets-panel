@@ -1,0 +1,95 @@
+name: Textos de colecciones
+
+# Escribe el texto de actualidad de cada colección con custom.ai_enabled = true (campo custom.ai_response).
+# Sustituye al workflow de Innovate Group. De momento SOLO a mano: Actions → Run workflow.
+#   prueba    genera los textos y los enseña en el informe. No cambia nada en Shopify.
+#   escribir  además los guarda (inglés y español). Si uno falla, se queda el anterior y llega un email.
+#   deshacer  devuelve los textos que había antes de una ejecución "escribir" (pon su número).
+# Automático los lunes: pendiente de que Miquel apruebe la prueba (24 dic 2026).
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'Modo'
+        type: choice
+        default: prueba
+        options: [prueba, escribir, deshacer]
+      colecciones:
+        description: 'Solo estas (handles o direcciones, separadas por comas). Vacío = todas las encendidas'
+        type: string
+        default: 'arsenal-tickets,real-madrid-tickets,birmingham-city-fc-tickets'
+      modelo:
+        description: 'Modelo de OpenAI (luna = barato, terra = medio, sol = mejor)'
+        type: choice
+        default: gpt-6.1-terra
+        options: [gpt-6-luna, gpt-6.1-terra, gpt-6.2-sol]
+      tope:
+        description: 'Tope de gasto de esta ejecución, en dólares'
+        type: string
+        default: '2'
+      ejecucion:
+        description: 'Solo para deshacer: número de la ejecución (sale en su dirección: .../actions/runs/NÚMERO)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: textos-colecciones
+  cancel-in-progress: false
+
+jobs:
+  textos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: sync
+    env:
+      SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+      SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+      SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pruebas
+        run: node --test test/textos.test.mjs
+
+      - name: Traer el archivo para deshacer
+        if: inputs.modo == 'deshacer'
+        uses: actions/download-artifact@v4
+        with:
+          name: textos
+          path: sync/deshacer
+          run-id: ${{ inputs.ejecucion }}
+          github-token: ${{ github.token }}
+
+      - name: Deshacer
+        if: inputs.modo == 'deshacer'
+        run: node textos.mjs --deshacer deshacer/deshacer.json
+
+      - name: Textos
+        if: inputs.modo != 'deshacer'
+        run: node textos.mjs ${{ inputs.modo == 'escribir' && '--escribir' || '' }} --modelo "$MODELO" --tope "$TOPE" ${COLECCIONES:+--colecciones "$COLECCIONES"}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          MODELO: ${{ inputs.modelo }}
+          TOPE: ${{ inputs.tope }}
+          COLECCIONES: ${{ inputs.colecciones }}
+
+      - name: Guardar el informe
+        if: always() && inputs.modo != 'deshacer'
+        uses: actions/upload-artifact@v4
+        with:
+          name: textos
+          path: sync/informe
+          if-no-files-found: ignore
+          retention-days: 90

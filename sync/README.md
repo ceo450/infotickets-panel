@@ -58,3 +58,12 @@ Workflow **Lanzamiento - normalizar datos** (`.github/workflows/normalizar.yml`,
 - **paises**: pasa `custom.country` de las fichas activas y en borrador a código ISO (Spain → ES, United Kingdom y UK → GB). Desde el 14 dic la sincronización también guarda el país en ISO (`lib/paises.mjs`).
 - **colecciones**: a cada colección enlazada desde un equipo (campo Colección de Participant) le añade la condición «event.participants incluye el equipo», unida con «cualquiera» a su regla por título. Así entran los partidos fuera de casa y la colección ya no depende del título. Las manuales (fichas elegidas a mano) también reciben la regla y conservan sus fichas (probado en Atlético el 14 dic) y las vacías reciben una fuente nueva con la regla. Solo las que tienen varias condiciones que deben cumplirse todas (p. ej. equipo + Champions) salen en «revisar» sin tocarse.
 - Modos: **prueba** (solo informe), **escribir** (guarda `deshacer.json` en el informe) y **deshacer** (con el número de la ejecución y la misma tarea).
+
+## Textos de colecciones (`textos.mjs`, workflow «Textos de colecciones»)
+
+Escribe cada semana el texto de actualidad de las colecciones con `custom.ai_enabled` = true, usando su `custom.ai_prompt` y la búsqueda web de OpenAI, y lo guarda en `custom.ai_response` (inglés y español). Sustituye al `ai-collection-content` de Innovate Group.
+
+- Secreto: `OPENAI_API_KEY`. Usa también los de Shopify y `MAKE_WEBHOOK_URL` (email si hay fallos).
+- Cada texto pasa un control antes de guardarse; si no lo pasa, se queda el anterior. El tema oculta solo los que tienen más de 8 días, por la marca `<!-- Content updated: AAAA-MM-DD -->`.
+- Se para si se acaba el crédito o se llega al tope de gasto. Si se relanza el mismo día, sigue por las que faltan.
+- `deshacer` con el número de la ejecución devuelve los textos anteriores.

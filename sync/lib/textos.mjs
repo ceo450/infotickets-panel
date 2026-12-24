@@ -1,0 +1,83 @@
+// Textos semanales de colecciones: funciones puras (sin red), con pruebas en test/textos.test.mjs.
+
+// Dólares por millón de tokens [entrada, entrada en caché, salida] y por búsqueda web.
+// Fuente: https://developers.openai.com/api/docs/pricing (24 dic 2026). Si cambia, actualizar aquí.
+export const PRECIOS = {
+  'gpt-6-luna': [0.10, 0.01, 0.50],
+  'gpt-6.1-terra': [1.00, 0.05, 5.00],
+  'gpt-6.2-sol': [2.00, 0.10, 10.00],
+};
+export const PRECIO_BUSQUEDA = 0.01;
+
+export function coste(modelo, usage = {}, busquedas = 0) {
+  const p = PRECIOS[modelo];
+  if (!p) throw new Error(`Modelo sin precio en la tabla: ${modelo}`);
+  const cache = usage.input_tokens_details?.cached_tokens || 0;
+  const entrada = (usage.input_tokens || 0) - cache;
+  return (entrada * p[0] + cache * p[1] + (usage.output_tokens || 0) * p[2]) / 1e6 + busquedas * PRECIO_BUSQUEDA;
+}
+
+export const hoyMadrid = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(d);
+
+export const soloTexto = html => String(html || '').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+export function fechaDelTexto(html) {
+  const m = [...String(html || '').matchAll(/<!--[^>]*?(\d{4}-\d{2}-\d{2})\s*-->/g)];
+  return m.length ? m[m.length - 1][1] : '';
+}
+
+const PERMITIDAS = new Set(['h2', 'h3', 'p', 'strong', 'em', 'b', 'i', 'ul', 'ol', 'li', 'br']);
+
+// Deja el HTML listo para la web: sin vallas de código, citas, enlaces ni comentarios del modelo,
+// con el titular en h2 (la página ya tiene su h1) y con nuestra marca de fecha al final.
+export function limpiar(bruto, fecha, idioma = 'en') {
+  let h = String(bruto || '').replace(/^\s*```(?:html)?\s*/i, '').replace(/\s*```\s*$/, '');
+  h = h.replace(/<!--[\s\S]*?-->/g, '');
+  h = h.replace(/\s*\(\s*\[[^\]]*\]\(https?:[^)]*\)(?:\s*[,;]\s*\[[^\]]*\]\(https?:[^)]*\))*\s*\)/g, ''); // ([web](url))
+  h = h.replace(/\[([^\]]*)\]\(https?:[^)]*\)/g, '$1');
+  h = h.replace(/\uE200[^\uE201]*\uE201/g, '').replace(/【[^】]*】/g, '');
+  h = h.replace(/<\/?a\b[^>]*>/gi, '');
+  h = h.replace(/<(\/?)h1\b[^>]*>/gi, '<$1h2>');
+  h = h.replace(/<(h2|h3|p|strong|em|b|i|ul|ol|li)\s[^>]*>/gi, '<$1>').trim();
+  const marca = idioma === 'es' ? 'Contenido actualizado' : 'Content updated';
+  return `${h}\n<!-- ${marca}: ${fecha} -->`;
+}
+
+// Devuelve la lista de problemas. Vacía = se puede publicar.
+export function problemas(html) {
+  const p = [];
+  const cuerpo = String(html || '').replace(/<!--[\s\S]*?-->/g, '').trim();
+  const t = soloTexto(cuerpo);
+  if (t.length < 300) p.push(`demasiado corto (${t.length} caracteres)`);
+  if (t.length > 4000) p.push(`demasiado largo (${t.length} caracteres)`);
+  if (!/^<h2>/i.test(cuerpo)) p.push('no empieza por el titular');
+  if ((cuerpo.match(/<h2>/gi) || []).length !== 1) p.push('no tiene exactamente un titular');
+  if (!/<p>/i.test(cuerpo)) p.push('no tiene párrafos');
+  if (!/<\/(p|ul|ol)>$/i.test(cuerpo)) p.push('parece cortado al final');
+  for (const m of cuerpo.matchAll(/<\/?([a-z0-9]+)/gi)) if (!PERMITIDAS.has(m[1].toLowerCase())) { p.push(`etiqueta no permitida: ${m[1]}`); break; }
+  for (const e of ['h2', 'h3', 'p', 'strong', 'em', 'ul', 'ol', 'li']) {
+    const a = (cuerpo.match(new RegExp(`<${e}>`, 'gi')) || []).length, c = (cuerpo.match(new RegExp(`</${e}>`, 'gi')) || []).length;
+    if (a !== c) { p.push(`etiqueta sin cerrar: ${e}`); break; }
+  }
+  if (/https?:\/\//i.test(t)) p.push('contiene una dirección web');
+  if (/\b(as an ai|i (?:cannot|can't|could not|couldn't|was unable|am unable)|target entity|yyyy-mm-dd)\b/i.test(t)) p.push('contiene una frase del modelo, no un artículo');
+  return p;
+}
+
+// La clave no vale o no queda crédito: no tiene sentido seguir con las demás colecciones.
+export function errorFatal(status, cuerpo) {
+  const e = cuerpo?.error || {};
+  const s = `${e.code || ''} ${e.type || ''} ${e.message || ''}`.toLowerCase();
+  if (/insufficient_quota|credit balance|billing/.test(s)) return 'Se ha acabado el crédito de OpenAI (o se ha llegado al límite de gasto).';
+  if (status === 401) return 'La clave de OpenAI no vale (secreto OPENAI_API_KEY).';
+  if (status === 403 || status === 404 || e.code === 'model_not_found') return `OpenAI no deja usar este modelo: ${e.message || status}`;
+  return '';
+}
+
+export function leerRespuesta(d) {
+  const salida = d?.output || [];
+  const texto = salida.filter(o => o.type === 'message').flatMap(o => o.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('').trim();
+  const busquedas = salida.filter(o => o.type === 'web_search_call' && (o.action?.type || 'search') === 'search').length;
+  const fuentes = [...new Set(salida.filter(o => o.type === 'message').flatMap(o => o.content || []).flatMap(c => c.annotations || []).filter(a => a.type === 'url_citation').map(a => a.url))];
+  return { texto, busquedas, fuentes, completa: d?.status === 'completed' };
+}
