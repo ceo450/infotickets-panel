@@ -119,3 +119,21 @@ export function toca(c, hoy, R) {
   }
   return edad >= R.quincenal.maximoDias ? `${edad} días sin renovar` : '';
 }
+
+// Lo que se cambia desde la pestaña Textos del panel (tienda, sync.textos_reglas) manda sobre textos-reglas.mjs.
+// Lo que falte o no tenga sentido se queda como está en el archivo.
+export function aplicarPanel(base, panel) {
+  const R = structuredClone(base), o = panel && typeof panel === 'object' ? panel : {};
+  const num = (v, min, max) => { const n = Number(v); return v !== '' && v != null && Number.isFinite(n) && n >= min && n <= max ? n : null; };
+  const pon = (d, k, v, min, max) => { const n = num(v, min, max); if (n != null) d[k] = n; };
+  pon(R.partidos, 'minimoDias', o.partidos?.minimoDias, 1, 7); pon(R.partidos, 'maximoDias', o.partidos?.maximoDias, 2, 30);
+  pon(R.quincenal, 'maximoDias', o.quincenal?.maximoDias, 2, 60);
+  pon(R.partidos, 'caducaDias', o.partidos?.caducaDias, 2, 40); pon(R.quincenal, 'caducaDias', o.quincenal?.caducaDias, 2, 70);
+  for (const x of [R.partidos, R.quincenal]) x.caducaDias = Math.max(x.caducaDias, x.maximoDias + 1); // nunca se oculta antes de que toque rehacerlo
+  R.partidos.minimoDias = Math.min(R.partidos.minimoDias, R.partidos.maximoDias);
+  pon(R, 'topeDiario', o.topeDiario, 0.5, 30);
+  if (PRECIOS[o.modelo]) R.modelo = o.modelo;
+  R.textos = {};
+  for (const k of ['todas', 'equipos', 'quincenales']) R.textos[k] = typeof o.textos?.[k] === 'string' ? o.textos[k].trim().slice(0, 4000) : '';
+  return R;
+}

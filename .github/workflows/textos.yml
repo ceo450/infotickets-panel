@@ -8,22 +8,23 @@ name: Textos de colecciones
 # A MANO (Actions → Run workflow):
 #   prueba             genera los textos y los enseña en el informe. No cambia nada en la web.
 #   actualizar         rehace y guarda ya las colecciones que pongas. Vacío = todas las encendidas (unos 14 $).
+#   peticion           hace ahora lo pedido desde el panel.
 #   diario             lanza ahora la misma pasada que la automática.
 #   ritmo-partidos     pone esas colecciones en AI Ritmo = partidos.
 #   ritmo-quincenal    pone esas colecciones en AI Ritmo = quincenal.
 #   deshacer           devuelve los textos que había antes de una ejecución (pon su número).
 on:
   # HORA: en UTC. '7 6 * * *' = 7:07 en Madrid en invierno y 8:07 en verano.
-  # PASADA DIARIA EN PAUSA hasta que Miquel apruebe el primer lanzamiento (24 dic 2026). Para activarla, quitar las dos almohadillas:
-  # schedule:
-  #   - cron: '7 6 * * *'
+  schedule:
+    - cron: '7 6 * * *'          # pasada diaria
+    - cron: '3,18,33,48 * * * *' # mira si has pedido algo desde el panel («Actualizar ahora»); si no, acaba al momento
   workflow_dispatch:
     inputs:
       modo:
         description: 'Qué hacer'
         type: choice
         default: prueba
-        options: [prueba, actualizar, diario, ritmo-partidos, ritmo-quincenal, deshacer]
+        options: [prueba, actualizar, diario, peticion, ritmo-partidos, ritmo-quincenal, deshacer]
       colecciones:
         description: 'Colecciones: pega sus direcciones o handles, separadas por comas. Vacío = todas las encendidas'
         type: string
@@ -46,7 +47,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: textos-colecciones
+  group: textos-colecciones${{ github.event.schedule == '3,18,33,48 * * * *' && '-panel' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -63,7 +64,7 @@ jobs:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      MODO: ${{ inputs.modo || 'diario' }}
+      MODO: ${{ inputs.modo || (github.event.schedule == '7 6 * * *' && 'diario' || 'peticion') }}
       COLECCIONES: ${{ inputs.colecciones }}
       TOPE: ${{ inputs.tope }}
       FORZAR: ${{ inputs.forzar }}
@@ -92,6 +93,7 @@ jobs:
           F=(); [ "$FORZAR" = "true" ] && F=(--forzar)
           case "$MODO" in
             diario)          node textos.mjs --escribir --diario ;;
+            peticion)        node textos.mjs --escribir --peticion ;;
             prueba)          node textos.mjs --tope "$TOPE" "${C[@]}" ;;
             actualizar)      node textos.mjs --escribir --tope "$TOPE" "${C[@]}" "${F[@]}" ;;
             ritmo-partidos)  node textos.mjs --ritmo partidos "${C[@]}" ;;

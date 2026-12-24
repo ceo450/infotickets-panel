@@ -138,6 +138,7 @@
   <div class="nav-tab" onclick="showPage('aprobar')" id="tab-aprobar">✅ Aprobar</div>
   <div class="nav-tab" onclick="showPage('paises'); paLoad()" id="tab-paises">🌍 Países</div>
   <div class="nav-tab" onclick="showPage('pendientes'); peLoad()" id="tab-pendientes">🧩 Pendientes</div>
+  <div class="nav-tab" onclick="showPage('textos'); txLoad()" id="tab-textos">📝 Textos</div>
   <a class="nav-tab" id="tab-claude" href="https://claude.ai/project/01a1da7f-de98-7727-b70c-62183ec1774b" target="_blank" rel="noopener" title="Abre en otra pestaña el proyecto Página de Producto de Claude, con tu usuario" style="text-decoration:none;margin-left:auto;background:#d97757;color:#fff;border-radius:999px;padding:6px 14px;white-space:nowrap">💬 Preguntar a Claude</a>
 </header>
 <!-- PAGE: PANEL -->
@@ -348,6 +349,49 @@
     <datalist id="ap-cols"></datalist>
     <div id="ap-table" style="margin-top:14px"></div>
     <div id="ap-log" style="margin-top:10px;font-size:12px;font-family:ui-monospace,monospace;max-height:260px;overflow:auto;white-space:pre-wrap"></div>
+  </div>
+</div>
+</div>
+<!-- PAGE: TEXTOS -->
+<div class="page" id="page-textos">
+<div class="container">
+  <div class="card">
+    <p class="card-title">📝 Textos automáticos de las colecciones</p>
+    <p style="font-size:13px;color:#6e6e73;margin-bottom:10px">Encendida: sale el texto automático, en inglés y español. Apagada: sale la descripción normal de la colección.</p>
+    <div id="tx-estado" style="font-size:13px;line-height:1.7"></div>
+    <div style="margin-top:10px"><button class="btn-secondary" onclick="txLoad(true)">🔄 Volver a leer</button></div>
+    <div class="zona zona-ver">
+      <div class="zona-tit">🔎 1. Buscar</div>
+      <div class="zona-fila">
+        <input type="text" id="tx-q" placeholder="Real Madrid, Barcelona…" oninput="txRender()" style="min-width:220px" />
+        <select id="tx-f" onchange="txRender()">
+          <option value="on">Encendidas</option><option value="partidos">Encendidas · partidos</option><option value="quincenal">Encendidas · quincenal</option>
+          <option value="cad">Encendidas sin texto vigente</option><option value="mal">Con fallo la última vez</option><option value="off">Apagadas</option><option value="">Todas</option>
+        </select>
+        <button class="btn-secondary" onclick="txMarcar(true)">☑️ Marcar las que se ven</button>
+        <button class="btn-secondary" onclick="txMarcar(false)">Desmarcar todas</button>
+        <span id="tx-n" style="font-size:13px;color:#6e6e73"></span>
+      </div>
+    </div>
+    <div class="zona zona-hacer">
+      <div class="zona-tit">✏️ 2. Qué hacer con las <b id="tx-nsel">0</b> marcadas</div>
+      <div class="zona-fila">
+        <button class="btn-primary tx-acc" onclick="txPedir(this)" disabled>⚡ Actualizar ahora</button>
+        <button class="btn-secondary tx-acc" onclick="txPoner(this,'ai_enabled','boolean','true')" disabled>🟢 Encender</button>
+        <button class="btn-secondary tx-acc" onclick="txPoner(this,'ai_enabled','boolean','false')" disabled>⚪ Apagar</button>
+        <button class="btn-secondary tx-acc" onclick="txPoner(this,'ai_ritmo','single_line_text_field','partidos')" disabled>⚽ Ritmo partidos</button>
+        <button class="btn-secondary tx-acc" onclick="txPoner(this,'ai_ritmo','single_line_text_field','quincenal')" disabled>📅 Ritmo quincenal</button>
+      </div>
+      <div id="tx-msg" style="margin-top:10px;font-size:13px"></div>
+    </div>
+    <div id="tx-tabla" style="margin-top:14px"></div>
+  </div>
+  <div class="card">
+    <p class="card-title">⚙️ Reglas para todas</p>
+    <p style="font-size:13px;color:#6e6e73;margin-bottom:12px">Se aplican desde la siguiente renovación. Si dejas una casilla vacía, vale lo de siempre (sale en gris).</p>
+    <div class="grid3" id="tx-num"></div>
+    <div id="tx-txt" style="margin-top:14px"></div>
+    <div class="zona-fila" style="margin-top:12px"><button class="btn-primary" onclick="txGuardarReglas(this)">💾 Guardar reglas</button><span id="tx-rmsg" style="font-size:13px"></span></div>
   </div>
 </div>
 </div>
@@ -2257,6 +2301,147 @@ async function paCambiar(accion) {
     msg.innerHTML = `<div class="success-box">✅ ${nombre} ${accion === 'anadir' ? 'añadido' : 'quitado'}. Ya sale (o deja de salir) en el campo Country de los eventos.</div>`;
     await paLoad();
   } catch (e) { msg.innerHTML = `<div class="error-box">❌ ${e.message}</div>`; }
+}
+// ── TEXTOS AUTOMÁTICOS (24 dic, idea de Miquel) ──
+// Lee y cambia los metacampos de las colecciones, y deja notas en la tienda (sync.textos_reglas y sync.textos_peticion)
+// que lee sync/textos.mjs. «Actualizar ahora» lo recoge GitHub Actions, que mira cada 15 minutos.
+let txCols = null, txReglas = {}, txPet = null, txEst = null, txShop = '', txSel = new Set();
+const TX_USD = 0.038;
+const TX_NUM = [
+  ['partidos.maximoDias', 'Equipos: renovar como mucho cada… días', 7, 2, 30], ['partidos.minimoDias', 'Equipos: mínimo de días entre dos textos', 2, 1, 7], ['partidos.caducaDias', 'Equipos: ocultar el texto a los… días', 8, 2, 40],
+  ['quincenal.maximoDias', 'Resto: renovar cada… días', 14, 2, 60], ['quincenal.caducaDias', 'Resto: ocultar el texto a los… días', 17, 2, 70], ['topeDiario', 'Gasto máximo por día ($)', 6, 0.5, 30]];
+const TX_TXT = [['todas', 'Instrucciones extra para todas'], ['equipos', 'Instrucciones extra para equipos'], ['quincenales', 'Instrucciones extra para ligas, torneos y ciudades']];
+function txVal(o, r) { return r.split('.').reduce((x, k) => x?.[k], o); }
+function txHoy(d = new Date()) { return d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }); }
+function txDia(f) { return f ? new Date(f + 'T12:00:00Z').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'; }
+function txHora(f) { return new Date(f).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+function txMsg(h) { document.getElementById('tx-msg').innerHTML = h; }
+async function txNotas() {
+  const d = await mgGQL('{ shop{ id r: metafield(namespace:"sync", key:"textos_reglas"){ value } p: metafield(namespace:"sync", key:"textos_peticion"){ value } e: metafield(namespace:"sync", key:"textos_estado"){ value } } }');
+  const j = x => { try { return JSON.parse(x?.value || 'null'); } catch (e) { return null; } };
+  txShop = d.shop.id; txReglas = j(d.shop.r) || {}; txPet = j(d.shop.p); txEst = j(d.shop.e);
+}
+async function txLoad(forzar) {
+  if (txCols && !forzar) return;
+  const est = document.getElementById('tx-estado');
+  if (!shopifyConfigured()) { est.textContent = 'Faltan datos de Shopify (⚙️ Configuración).'; return; }
+  try {
+    est.textContent = '⏳ Leyendo las colecciones…';
+    await txNotas();
+    const out = []; let a = null;
+    do {
+      const d = await mgGQL('query($a:String){ collections(first:100, after:$a, sortKey:TITLE){ pageInfo{ hasNextPage endCursor } nodes{ id handle title en:metafield(namespace:"custom",key:"ai_enabled"){value} pr:metafield(namespace:"custom",key:"ai_prompt"){value} re:metafield(namespace:"custom",key:"ai_response"){value} ri:metafield(namespace:"custom",key:"ai_ritmo"){value} px:metafield(namespace:"custom",key:"ai_proximo_partido"){value} } } }', { a });
+      for (const n of d.collections.nodes) {
+        const t = n.re?.value || '', caduca = (t.match(/valid until:\s*(\d{4}-\d\d-\d\d)/) || [])[1] || '', hecho = (t.match(/(?:Content updated|Contenido actualizado):\s*(\d{4}-\d\d-\d\d)/i) || [])[1] || '';
+        out.push({ id: n.id, handle: n.handle, title: n.title, on: n.en?.value === 'true', prompt: n.pr?.value || '', ritmo: n.ri?.value || '', prox: n.px?.value || '', hecho, caduca });
+      }
+      a = d.collections.pageInfo.hasNextPage ? d.collections.pageInfo.endCursor : null;
+      est.textContent = `⏳ Leyendo las colecciones… ${out.length}`;
+    } while (a);
+    txCols = out; txSel = new Set(); txPintarReglas(); txRender();
+  } catch (e) { est.textContent = '❌ ' + e.message; }
+}
+function txVigente(c) { // igual que el tema: manda «valid until»; en los antiguos, 8 días
+  if (!c.on || !c.hecho) return false;
+  return c.caduca ? txHoy() <= c.caduca : (Date.parse(txHoy()) - Date.parse(c.hecho)) / 864e5 <= 8;
+}
+function txEstado() {
+  const on = txCols.filter(c => c.on), vig = on.filter(txVigente).length, L = [];
+  L.push(`<b>${on.length} encendidas</b>: ${vig} con texto vigente${on.length - vig ? ` y ${on.length - vig} que ahora enseñan la descripción normal` : ''}.`);
+  if (txEst) L.push(`${txEst.parada || txEst.mal ? '⚠️' : '✅'} Última pasada: ${txHora(txEst.fecha)} · ${txEst.bien} renovadas${txEst.mal ? `, ${txEst.mal} con fallo` : ''} · ${txEst.gasto.toFixed(2)} $. Este mes: ${txEst.gastoMes.toFixed(2)} $ (estimado).${txEst.parada ? `<br><b style="color:#b45309">⛔ ${mgEsc(txEst.parada)}</b>` : ''}`);
+  if (txPet?.handles?.length) L.push(`<b style="color:#b45309">⏳ ${txPet.handles.length} pedidas, esperando turno.</b> Suelen empezar en 15 o 30 minutos.`);
+  if (txPet?.enMarcha?.length && Date.now() - Date.parse(txPet.desde) < 36e5) L.push(`✍️ Escribiendo ${txPet.enMarcha.length} desde el ${txHora(txPet.desde)}.`);
+  document.getElementById('tx-estado').innerHTML = L.join('<br>');
+}
+function txVistas() {
+  const q = peNorm(document.getElementById('tx-q').value), f = document.getElementById('tx-f').value;
+  return txCols.filter(c => (!q || peNorm(c.title + ' ' + c.handle).includes(q)) && (f === 'on' ? c.on : f === 'off' ? !c.on : f === 'cad' ? c.on && !txVigente(c) : f === 'mal' ? !!txEst?.fallos?.[c.handle] : f ? c.on && c.ritmo === f : true));
+}
+function txRender() {
+  if (!txCols) return;
+  txEstado();
+  const v = txVistas(), l = v.slice(0, 400);
+  document.getElementById('tx-n').textContent = `${v.length} colecciones${v.length > l.length ? ` (se ven las ${l.length} primeras)` : ''}`;
+  document.getElementById('tx-tabla').innerHTML = l.length ? `<div class="sheet-wrap"><table class="sheet"><thead><tr><th></th><th>Colección</th><th>Texto automático</th><th>Ritmo</th><th>Renovado</th><th>Se oculta</th><th>Próximo partido</th><th>Instrucciones</th></tr></thead><tbody>${l.map(c => {
+    const i = txCols.indexOf(c), fa = txEst?.fallos?.[c.handle];
+    return `<tr><td><input type="checkbox" ${txSel.has(c.id) ? 'checked' : ''} onchange="txUna(${i},this.checked)"></td><td><a href="https://www.infotickets.com/collections/${mgEsc(c.handle)}" target="_blank" rel="noopener">${mgEsc(c.title)}</a>${fa ? `<br><span style="color:#b45309;font-size:11px">⚠️ ${mgEsc(fa.error)}</span>` : ''}</td><td>${c.on ? (txVigente(c) ? '🟢 Se ve' : '🟡 Sin texto vigente') : '⚪ Apagada'}</td><td>${c.ritmo === 'partidos' ? '⚽ Partidos' : c.ritmo === 'quincenal' ? '📅 Quincenal' : '—'}</td><td>${txDia(c.hecho)}</td><td>${txDia(c.caduca)}</td><td>${c.ritmo === 'partidos' ? txDia(c.prox) : '—'}</td><td><button class="btn-secondary" onclick="txPrompt(${i})">${c.prompt.trim() ? '✏️ Ver' : '➕ Poner'}</button></td></tr><tr id="tx-p${i}" style="display:none"><td colspan="8"></td></tr>`; }).join('')}</tbody></table></div>` : '<p style="font-size:13px;color:#6e6e73">No hay ninguna con ese filtro.</p>';
+  txCuenta();
+}
+function txCuenta() { document.getElementById('tx-nsel').textContent = txSel.size; document.querySelectorAll('.tx-acc').forEach(b => b.disabled = !txSel.size); }
+function txUna(i, on) { on ? txSel.add(txCols[i].id) : txSel.delete(txCols[i].id); txCuenta(); }
+function txMarcar(on) { if (!txCols) return; on ? txVistas().slice(0, 400).forEach(c => txSel.add(c.id)) : txSel.clear(); txRender(); }
+function txElegidas() { return txCols.filter(c => txSel.has(c.id)); }
+async function txSet(m) {
+  for (let i = 0; i < m.length; i += 25) {
+    const e = (await mgGQL('mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ message } } }', { m: m.slice(i, i + 25) })).metafieldsSet.userErrors;
+    if (e.length) throw new Error(e.map(x => x.message).join('; '));
+  }
+}
+async function txHaz(btn, fn) {
+  const t = btn.textContent; btn.disabled = true; btn.textContent = '⏳';
+  try { await fn(); return true; } catch (e) { txMsg('❌ ' + mgEsc(e.message)); return false; }
+  finally { btn.textContent = t; btn.disabled = false; }
+}
+async function txPoner(btn, key, type, value) {
+  const l = txElegidas(), que = { true: 'Encender', false: 'Apagar', partidos: 'Poner ritmo de partidos en', quincenal: 'Poner ritmo quincenal en' }[value];
+  if (!l.length || !confirm(`${que} ${l.length} ${l.length === 1 ? 'colección' : 'colecciones'}. ¿Seguir?`)) return;
+  const ok = await txHaz(btn, async () => {
+    await txSet(l.map(c => ({ ownerId: c.id, namespace: 'custom', key, type, value })));
+    l.forEach(c => { if (key === 'ai_enabled') c.on = value === 'true'; else c.ritmo = value; });
+    const sin = value === 'true' ? l.filter(c => !c.prompt.trim()) : [];
+    txMsg(`✅ Hecho en ${l.length}.${sin.length ? ` ⚠️ ${sin.length} no tienen instrucciones y no se escribirán hasta que se las pongas: ${sin.slice(0, 5).map(c => mgEsc(c.title)).join(', ')}.` : ''}`);
+  });
+  if (ok) txRender();
+}
+async function txPedir(btn) {
+  const el = txElegidas(), l = el.filter(c => c.on && c.prompt.trim()), no = el.length - l.length;
+  if (!l.length) return txMsg('Las marcadas están apagadas o sin instrucciones. Enciéndelas primero.');
+  const tope = Number(txReglas.topeDiario) || 6, usd = l.length * TX_USD;
+  if (!confirm(`Se reescribirán ${l.length} textos. Coste aproximado: ${usd.toFixed(2)} $.${usd > tope ? ` OJO: el tope es ${tope} $, así que se parará antes de acabar.` : ''}${no ? ` Se saltan ${no} apagadas o sin instrucciones.` : ''} ¿Seguir?`)) return;
+  const ok = await txHaz(btn, async () => {
+    await txNotas(); // por si ha cambiado mientras tanto
+    const p = { ...(txPet || {}), handles: [...new Set([...(txPet?.handles || []), ...l.map(c => c.handle)])], pedida: new Date().toISOString() };
+    await txSet([{ ownerId: txShop, namespace: 'sync', key: 'textos_peticion', type: 'json', value: JSON.stringify(p) }]);
+    txPet = p; txSel.clear(); txMsg(`✅ Pedidas ${l.length}. Suelen empezar en 15 o 30 minutos; pulsa «Volver a leer» para ver cómo van.`);
+  });
+  if (ok) txRender();
+}
+function txPrompt(i) {
+  const tr = document.getElementById('tx-p' + i), c = txCols[i];
+  if (tr.style.display !== 'none') { tr.style.display = 'none'; return; }
+  tr.style.display = '';
+  tr.firstElementChild.innerHTML = `<textarea id="tx-pt${i}" rows="9" style="width:100%;font:13px/1.5 inherit;padding:10px;border:1px solid #d2d2d7;border-radius:8px">${mgEsc(c.prompt)}</textarea><div style="margin-top:8px"><button class="btn-primary" onclick="txGuardarPrompt(this,${i})">💾 Guardar instrucciones</button></div>`;
+}
+async function txGuardarPrompt(btn, i) {
+  const c = txCols[i], v = document.getElementById('tx-pt' + i).value.trim();
+  if (!v) return txMsg('Las instrucciones no pueden quedar vacías. Si no quieres texto automático, apaga la colección.');
+  const ok = await txHaz(btn, async () => {
+    const d = await mgGQL('query($id:ID!){ collection(id:$id){ m:metafield(namespace:"custom",key:"ai_prompt"){type} } }', { id: c.id });
+    await txSet([{ ownerId: c.id, namespace: 'custom', key: 'ai_prompt', type: d.collection.m?.type || 'multi_line_text_field', value: v }]);
+    c.prompt = v; txMsg(`✅ Instrucciones de ${mgEsc(c.title)} guardadas. Se usarán en su próximo texto.`);
+  });
+  if (ok) txRender();
+}
+function txPintarReglas() {
+  document.getElementById('tx-num').innerHTML = TX_NUM.map(([k, t, d, a, b]) => `<div class="field"><label>${t}</label><input type="number" data-tx="${k}" min="${a}" max="${b}" step="${k === 'topeDiario' ? 0.5 : 1}" placeholder="${d}" value="${mgEsc(txVal(txReglas, k) ?? '')}" /></div>`).join('');
+  document.getElementById('tx-txt').innerHTML = TX_TXT.map(([k, t]) => `<div class="field" style="margin-bottom:12px"><label>${t}</label><textarea data-txt="${k}" rows="3" maxlength="4000" placeholder="Por ejemplo: menciona siempre el estadio." style="width:100%;font:13px/1.5 inherit;padding:10px;border:1px solid #d2d2d7;border-radius:8px">${mgEsc(txReglas.textos?.[k] || '')}</textarea></div>`).join('');
+}
+async function txGuardarReglas(btn) {
+  const out = document.getElementById('tx-rmsg'); if (!txShop) { out.textContent = 'Espera a que se lean las colecciones.'; return; }
+  const r = { textos: {} }, n = {};
+  for (const [k, t, d, a, b] of TX_NUM) {
+    const raw = document.querySelector(`[data-tx="${k}"]`).value.trim(); n[k] = raw === '' ? d : Number(raw);
+    if (raw === '') continue;
+    if (!(n[k] >= a && n[k] <= b)) { out.textContent = `❌ «${t}» tiene que estar entre ${a} y ${b}.`; return; }
+    const [x, y] = k.split('.'); if (y) (r[x] ||= {})[y] = n[k]; else r[x] = n[k];
+  }
+  if (n['partidos.minimoDias'] > n['partidos.maximoDias']) { out.textContent = '❌ En equipos, el mínimo de días no puede ser mayor que el máximo.'; return; }
+  for (const g of ['partidos', 'quincenal']) if (n[g + '.caducaDias'] <= n[g + '.maximoDias']) { out.textContent = `❌ ${g === 'partidos' ? 'Equipos' : 'Resto'}: el texto tiene que ocultarse después de cuando toca renovarlo. Pon al menos ${n[g + '.maximoDias'] + 1} días.`; return; }
+  document.querySelectorAll('[data-txt]').forEach(x => { if (x.value.trim()) r.textos[x.dataset.txt] = x.value.trim(); });
+  btn.disabled = true; out.textContent = '⏳';
+  try { await txSet([{ ownerId: txShop, namespace: 'sync', key: 'textos_reglas', type: 'json', value: JSON.stringify(r) }]); txReglas = r; out.textContent = '✅ Guardado. Se aplica desde la siguiente renovación.'; }
+  catch (e) { out.textContent = '❌ ' + e.message; }
+  btn.disabled = false;
 }
 </script>
 </body>

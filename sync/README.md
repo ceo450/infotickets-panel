@@ -70,3 +70,7 @@ Escribe el texto de las colecciones con AI Enabled encendido, con su AI Prompt y
 - **Control:** si un texto no lo pasa, se queda el anterior y se reintenta al día siguiente. Se para sin crédito o al llegar al tope.
 - **Caducidad:** la marca `<!-- valid until: AAAA-MM-DD -->` la lee el tema (`snippets/ai-texto-vigente.liquid`); pasada la fecha, o con AI Enabled apagado, sale la descripción normal.
 - **Secretos:** `OPENAI_API_KEY`, los de Shopify y `MAKE_WEBHOOK_URL`.
+
+### Pestaña «Textos» del panel
+Hace lo mismo sin entrar en GitHub: encender o apagar, cambiar el ritmo, editar las instrucciones, cambiar las reglas y «Actualizar ahora».
+Se entiende con `textos.mjs` por notas en la tienda (namespace `sync`): `textos_reglas` (manda sobre `textos-reglas.mjs`), `textos_peticion` (lo pedido) y `textos_estado` (última pasada y gasto del mes).

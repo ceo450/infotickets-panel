@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { REGLAS } from '../textos-reglas.mjs';
-import { toca, proximoPartido, diceQueVendemos, limpiar, problemas, fechaDelTexto, coste, errorFatal, leerRespuesta, hoyMadrid } from '../lib/textos.mjs';
+import { aplicarPanel, toca, proximoPartido, diceQueVendemos, limpiar, problemas, fechaDelTexto, coste, errorFatal, leerRespuesta, hoyMadrid } from '../lib/textos.mjs';
 
 const P = `<p>${'<strong>Arsenal</strong> beat Fulham 2-0 on Saturday in the <strong>Premier League</strong>. '.repeat(6).trim()}</p>`;
 
@@ -83,4 +83,11 @@ test('las reglas publicadas son coherentes', () => {
   assert.ok(REGLAS.partidos.caducaDias > REGLAS.partidos.maximoDias && REGLAS.quincenal.caducaDias > REGLAS.quincenal.maximoDias);
   assert.ok(REGLAS.partidos.minimoDias >= 1 && REGLAS.topeDiario > 0);
   assert.doesNotThrow(() => coste(REGLAS.modelo, {}));
+});
+test('reglas del panel: mandan si tienen sentido, y el texto nunca caduca antes de rehacerse', () => {
+  const r = aplicarPanel(REGLAS, { partidos: { maximoDias: 10, minimoDias: 'x', caducaDias: 5 }, quincenal: { maximoDias: 21 }, topeDiario: 999, modelo: 'inventado', textos: { equipos: ' Hola ' } });
+  assert.equal(r.partidos.maximoDias, 10); assert.equal(r.partidos.minimoDias, REGLAS.partidos.minimoDias); assert.equal(r.partidos.caducaDias, 11);
+  assert.equal(r.quincenal.caducaDias, 22); assert.equal(r.topeDiario, REGLAS.topeDiario); assert.equal(r.modelo, REGLAS.modelo);
+  assert.deepEqual(r.textos, { todas: '', equipos: 'Hola', quincenales: '' });
+  assert.deepEqual(aplicarPanel(REGLAS, null).partidos, REGLAS.partidos);
 });

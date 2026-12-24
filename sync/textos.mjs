@@ -3,6 +3,7 @@
 //
 //   node textos.mjs --colecciones a,b,c           prueba: genera y deja un informe, no toca Shopify
 //   node textos.mjs --escribir --diario           la pasada diaria: solo las que tocan hoy según textos-reglas.mjs
+//   node textos.mjs --escribir --peticion         lo pedido desde el panel con «Actualizar ahora» (si no hay nada, acaba al momento)
 //   node textos.mjs --escribir [--colecciones …]  genera y guarda en Shopify (inglés y español), toquen o no
 //   node textos.mjs --ritmo partidos|quincenal --colecciones a,b   cambia el AI Ritmo de esas colecciones
 //   node textos.mjs --deshacer fichero.json       devuelve los textos anteriores
@@ -12,16 +13,16 @@
 // Si un texto falla o no pasa el control, se queda el que había: el tema lo oculta solo a los 8 días.
 import fs from 'node:fs';
 import { gql, loadParticipants } from './lib/shopify.mjs';
-import { REGLAS, PARA_TODAS, PARA_EQUIPOS, PARA_QUINCENALES } from './textos-reglas.mjs';
-import { toca, proximoPartido, sumarDias, limpiar, problemas, fechaDelTexto, coste, errorFatal, leerRespuesta, hoyMadrid, soloTexto, PRECIOS } from './lib/textos.mjs';
+import { REGLAS as BASE, PARA_TODAS, PARA_EQUIPOS, PARA_QUINCENALES } from './textos-reglas.mjs';
+import { aplicarPanel, toca, proximoPartido, sumarDias, limpiar, problemas, fechaDelTexto, coste, errorFatal, leerRespuesta, hoyMadrid, soloTexto, PRECIOS } from './lib/textos.mjs';
 
 const arg = n => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? '' : (process.argv[i + 1] || ''); };
 const flag = n => process.argv.includes(`--${n}`);
-const ESCRIBIR = flag('escribir'), FORZAR = flag('forzar'), DIARIO = flag('diario');
-const MODELO = arg('modelo') || REGLAS.modelo;
+const ESCRIBIR = flag('escribir'), FORZAR = flag('forzar'), DIARIO = flag('diario'), PETICION = flag('peticion');
+let REGLAS = aplicarPanel(BASE, null), MODELO = '', TOPE = 0;
 const MODELO_ES = 'gpt-6.1-terra'; // traducción: sin búsqueda, cuesta décimas de céntimo
-const TOPE = Number(arg('tope') || REGLAS.topeDiario), MAX = Number(arg('max') || 0), A_LA_VEZ = 8;
-const SOLO = arg('colecciones').split(',').map(s => s.trim().replace(/[?#].*$/, '').replace(/\/$/, '').split('/').pop()).filter(Boolean);
+const MAX = Number(arg('max') || 0), A_LA_VEZ = 8;
+let SOLO = arg('colecciones').split(',').map(s => s.trim().replace(/[?#].*$/, '').replace(/\/$/, '').split('/').pop()).filter(Boolean);
 const HOY = hoyMadrid();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -54,7 +55,7 @@ async function openai(cuerpo) {
 
 async function generar(c) {
   const equipo = c.ritmo === 'partidos', caduca = sumarDias(HOY, equipo ? REGLAS.partidos.caducaDias : REGLAS.quincenal.caducaDias);
-  const reglas = [equipo ? PARA_EQUIPOS : PARA_QUINCENALES, PARA_TODAS, ...(equipo ? ['LAST LINE\nAfter the article, add one HTML comment with the date of the next confirmed official match of the TARGET ENTITY (any competition, local date at the stadium): <!-- NEXT MATCH: YYYY-MM-DD -->. If none is confirmed: <!-- NEXT MATCH: none -->'] : [])].join('\n\n');
+  const reglas = [equipo ? PARA_EQUIPOS : PARA_QUINCENALES, equipo ? REGLAS.textos.equipos : REGLAS.textos.quincenales, REGLAS.textos.todas, PARA_TODAS, ...(equipo ? ['LAST LINE\nAfter the article, add one HTML comment with the date of the next confirmed official match of the TARGET ENTITY (any competition, local date at the stadium): <!-- NEXT MATCH: YYYY-MM-DD -->. If none is confirmed: <!-- NEXT MATCH: none -->'] : [])].filter(Boolean).join('\n\n');
   let usd = 0, malo = [];
   for (let t = 1; t <= 2; t++) {
     if (parada) throw new Error(parada);
@@ -133,6 +134,13 @@ async function deshacer(fichero) {
   console.log(`Devueltos ${n} textos.`);
 }
 
+// Notas en la tienda (namespace sync) para entenderse con la pestaña Textos del panel.
+const leerNota = async key => { const v = (await gql(`{ shop{ m: metafield(namespace:"sync", key:"${key}"){ value } } }`)).shop.m?.value; try { return JSON.parse(v || 'null'); } catch { return null; } };
+async function guardarNota(key, valor) {
+  const { shop } = await gql('{ shop{ id } }');
+  errores((await gql(`mutation($m:[MetafieldsSetInput!]!){ metafieldsSet(metafields:$m){ userErrors{ message } } }`, { m: [{ ownerId: shop.id, namespace: 'sync', key, type: 'json', value: JSON.stringify(valor) }] })).metafieldsSet.userErrors);
+}
+
 async function ponerRitmo(ritmo) {
   if (!['partidos', 'quincenal'].includes(ritmo) || !SOLO.length) throw new Error('Uso: --ritmo partidos|quincenal --colecciones a,b');
   const todas = await cargar(), l = SOLO.map(h => todas.find(c => c.handle === h) || (() => { throw new Error(`No existe la colección: ${h}`); })());
@@ -151,15 +159,22 @@ async function avisar(asunto, html) {
 }
 
 async function principal() {
+  if (PETICION) {
+    const p = await leerNota('textos_peticion');
+    if (!p?.handles?.length) { console.log('No hay nada pedido desde el panel.'); return; }
+    SOLO = p.handles.filter(h => typeof h === 'string'); await guardarNota('textos_peticion', { handles: [], enMarcha: SOLO, desde: new Date().toISOString() });
+  }
+  REGLAS = aplicarPanel(BASE, await leerNota('textos_reglas'));
+  MODELO = arg('modelo') || REGLAS.modelo; TOPE = Number(arg('tope') || REGLAS.topeDiario);
   if (!PRECIOS[MODELO]) throw new Error(`Modelo no permitido: ${MODELO}`);
   if (!process.env.OPENAI_API_KEY) throw new Error('Falta el secreto OPENAI_API_KEY.');
   const todas = await cargar();
   const noEstan = SOLO.filter(h => !todas.some(c => c.handle === h));
-  if (noEstan.length) throw new Error(`No existen estas colecciones: ${noEstan.join(', ')}`);
+  if (noEstan.length && !PETICION) throw new Error(`No existen estas colecciones: ${noEstan.join(', ')}`);
   let lista = todas.filter(c => c.prompt && (SOLO.length ? SOLO.includes(c.handle) : c.activa));
   const encendidas = lista.length;
   if (DIARIO) { for (const c of lista) c.motivo = toca(c, HOY, REGLAS); lista = lista.filter(c => c.motivo); }
-  else if (ESCRIBIR && !FORZAR) lista = lista.filter(c => fechaDelTexto(c.antes) !== HOY);
+  else if (ESCRIBIR && !FORZAR && !PETICION) lista = lista.filter(c => fechaDelTexto(c.antes) !== HOY);
   lista.sort((x, y) => fechaDelTexto(x.antes).localeCompare(fechaDelTexto(y.antes))); // primero las más viejas
   if (MAX) lista = lista.slice(0, MAX);
   console.log(`${encendidas} colecciones, ${lista.length} por hacer. Modelo ${MODELO}, tope ${TOPE} $, ${ESCRIBIR ? 'ESCRIBE en Shopify' : 'prueba, no escribe'}.`);
@@ -202,6 +217,15 @@ async function principal() {
   fs.writeFileSync('informe/informe.md', [...L, ...detalle].join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [...L, ...(bien.length <= 10 ? detalle : [])].join('\n'));
   console.log(L.join('\n')); if (bien.length <= 10) console.log(detalle.join('\n'));
+
+  if (ESCRIBIR) try {
+    const e = (await leerNota('textos_estado')) || {}, mes = HOY.slice(0, 7);
+    const fallos = { ...(e.fallos || {}) };
+    for (const r of bien) delete fallos[r.handle];
+    for (const r of mal) fallos[r.handle] = { fecha: HOY, error: String(r.error).slice(0, 200) };
+    await guardarNota('textos_estado', { fecha: new Date().toISOString(), modo: DIARIO ? 'diaria' : PETICION ? 'panel' : 'a mano', bien: bien.length, mal: mal.length, pendientes: pend, parada, gasto: +gastado.toFixed(3), mes, gastoMes: +((e.mes === mes ? e.gastoMes || 0 : 0) + gastado).toFixed(3), fallos });
+    if (PETICION) { const p = (await leerNota('textos_peticion')) || {}; await guardarNota('textos_peticion', { handles: p.handles || [] }); }
+  } catch (e) { console.log(`No se ha podido guardar el estado para el panel: ${e.message}`); }
 
   if (ESCRIBIR && (parada || mal.length >= REGLAS.avisarDesde))
     await avisar(`[Infotickets] Textos de colecciones: ${parada ? 'se ha parado' : `${mal.length} con fallo`}`,
