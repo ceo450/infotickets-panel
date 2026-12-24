@@ -18,7 +18,7 @@ on:
         description: 'Proveedor'
         type: choice
         default: fta
-        options: [fta, ticombo, ticombo-precios, ticombo-precios-activos, ticombo-sondeo]
+        options: [fta, ticombo, ticombo-precios, ticombo-precios-activos, ticombo-sondeo, fechas]
       modo:
         description: 'Modo'
         type: choice
@@ -70,6 +70,12 @@ jobs:
       - name: Pruebas del núcleo
         run: npm test || (echo "## ❌ Fallan las pruebas del núcleo (ver el paso 'Pruebas del núcleo')" >> $GITHUB_STEP_SUMMARY; exit 1)
 
+      - name: Fechas y horas de las fichas (ensayo, solo lectura)
+        if: inputs.proveedor == 'fechas'
+        run: node fechas.mjs
+        env:
+          TICOMBO_API_KEY: ${{ secrets.TICOMBO_API_KEY }}
+
       - name: Sondeo de la API de Ticombo (solo lectura)
         if: inputs.proveedor == 'ticombo-sondeo'
         run: node sondeo_ticombo.mjs
@@ -97,7 +103,7 @@ jobs:
         run: node run.mjs --deshacer deshacer/deshacer.json
 
       - name: Sincronizar
-        if: inputs.proveedor != 'ticombo-sondeo' && inputs.proveedor != 'ticombo-precios' && inputs.proveedor != 'ticombo-precios-activos' && inputs.modo != 'deshacer'
+        if: inputs.proveedor != 'fechas' && inputs.proveedor != 'ticombo-sondeo' && inputs.proveedor != 'ticombo-precios' && inputs.proveedor != 'ticombo-precios-activos' && inputs.modo != 'deshacer'
         run: node run.mjs --proveedor ${{ inputs.proveedor }} ${{ inputs.diagnostico && '--diagnostico' || '' }} ${{ inputs.modo == 'escribir' && '--escribir --max "$MAX_CAMBIOS"' || '' }}
         env:
           IMPACT_ACCOUNT_SID: ${{ secrets.IMPACT_ACCOUNT_SID }}
