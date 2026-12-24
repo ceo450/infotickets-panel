@@ -78,6 +78,8 @@ export function leerRespuesta(d) {
   const salida = d?.output || [];
   const texto = salida.filter(o => o.type === 'message').flatMap(o => o.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('').trim();
   const busquedas = salida.filter(o => o.type === 'web_search_call' && (o.action?.type || 'search') === 'search').length;
-  const fuentes = [...new Set(salida.filter(o => o.type === 'message').flatMap(o => o.content || []).flatMap(c => c.annotations || []).filter(a => a.type === 'url_citation').map(a => a.url))];
+  const citas = salida.filter(o => o.type === 'message').flatMap(o => o.content || []).flatMap(c => c.annotations || []).filter(a => a.type === 'url_citation').map(a => a.url);
+  const consultadas = salida.filter(o => o.type === 'web_search_call').flatMap(o => o.action?.sources || []).map(f => f.url || f.name || f.type);
+  const fuentes = [...new Set([...citas, ...consultadas].filter(Boolean))].slice(0, 15);
   return { texto, busquedas, fuentes, completa: d?.status === 'completed' };
 }

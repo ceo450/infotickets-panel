@@ -42,7 +42,7 @@ test('errores que paran todo y los que no', () => {
   assert.equal(errorFatal(500, null), '');
 });
 test('lee la respuesta de la API', () => {
-  const r = leerRespuesta({ status: 'completed', output: [{ type: 'reasoning' }, { type: 'web_search_call', action: { type: 'search' } }, { type: 'web_search_call', action: { type: 'open_page' } }, { type: 'message', content: [{ type: 'output_text', text: '<h2>x</h2>', annotations: [{ type: 'url_citation', url: 'https://a.com' }] }] }] });
-  assert.deepEqual(r, { texto: '<h2>x</h2>', busquedas: 1, fuentes: ['https://a.com'], completa: true });
+  const r = leerRespuesta({ status: 'completed', output: [{ type: 'reasoning' }, { type: 'web_search_call', action: { type: 'search', sources: [{ url: 'https://b.com' }, { url: 'https://a.com' }] } }, { type: 'web_search_call', action: { type: 'open_page' } }, { type: 'message', content: [{ type: 'output_text', text: '<h2>x</h2>', annotations: [{ type: 'url_citation', url: 'https://a.com' }] }] }] });
+  assert.deepEqual(r, { texto: '<h2>x</h2>', busquedas: 1, fuentes: ['https://a.com', 'https://b.com'], completa: true });
 });
 test('la fecha es la de Madrid', () => assert.equal(hoyMadrid(new Date('2026-12-27T23:30:00Z')), '2026-12-28'));

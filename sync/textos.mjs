@@ -55,7 +55,7 @@ async function generar(c) {
     if (parada) throw new Error(parada);
     const r = await openai({
       model: MODELO, input: `${c.prompt}\n\nToday's date is ${HOY} (Europe/Madrid).${malo.length ? '\nReturn only the raw HTML article: one headline, complete paragraphs, no links, no notes.' : ''}`,
-      tools: [{ type: 'web_search', search_context_size: 'low' }], tool_choice: 'auto', max_tool_calls: 8,
+      tools: [{ type: 'web_search', search_context_size: 'low' }], tool_choice: 'auto', max_tool_calls: 8, include: ['web_search_call.action.sources'],
       reasoning: { effort: 'low' }, max_output_tokens: 9000,
     });
     usd += r.usd;
@@ -71,7 +71,7 @@ async function generar(c) {
 async function traducir(html) {
   const r = await openai({
     model: MODELO_ES, reasoning: { effort: 'low' }, max_output_tokens: 6000,
-    instructions: 'Translate this HTML article about event tickets into natural Spanish from Spain. Keep every HTML tag, name, score, date and time zone exactly as it is; write dates in Spanish. "Tickets" is "entradas". Add nothing, remove nothing. Return only the raw HTML.',
+    instructions: 'Translate this HTML article about event tickets into natural Spanish from Spain. Keep every HTML tag, name, score, date and time exactly as they are, without converting time zones. Write dates in Spanish and times in 24-hour format, with the time zone in Spanish: "7pm UK time" is "19:00 (hora del Reino Unido)", "local time" is "hora local". "Tickets" is "entradas". Add nothing, remove nothing. Return only the raw HTML.',
     input: html.replace(/<!--[\s\S]*?-->/g, '').trim(),
   });
   const es = limpiar(r.texto, HOY, 'es'), malo = problemas(es);
