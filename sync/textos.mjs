@@ -10,7 +10,7 @@
 // Si un texto falla o no pasa el control, se queda el que había: el tema lo oculta solo a los 8 días.
 import fs from 'node:fs';
 import { gql } from './lib/shopify.mjs';
-import { limpiar, problemas, fechaDelTexto, coste, errorFatal, leerRespuesta, hoyMadrid, soloTexto, PRECIOS } from './lib/textos.mjs';
+import { REGLA_NO_VENDEMOS, limpiar, problemas, fechaDelTexto, coste, errorFatal, leerRespuesta, hoyMadrid, soloTexto, PRECIOS } from './lib/textos.mjs';
 
 const arg = n => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? '' : (process.argv[i + 1] || ''); };
 const flag = n => process.argv.includes(`--${n}`);
@@ -54,7 +54,7 @@ async function generar(c) {
   for (let t = 1; t <= 2; t++) {
     if (parada) throw new Error(parada);
     const r = await openai({
-      model: MODELO, input: `${c.prompt}\n\nToday's date is ${HOY} (Europe/Madrid).${malo.length ? '\nReturn only the raw HTML article: one headline, complete paragraphs, no links, no notes.' : ''}`,
+      model: MODELO, input: `${c.prompt}\n\n${REGLA_NO_VENDEMOS}\n\nToday's date is ${HOY} (Europe/Madrid).${malo.length ? '\nReturn only the raw HTML article: one headline, complete paragraphs, no links, no notes. Do not say that tickets are bought on infotickets.com.' : ''}`,
       tools: [{ type: 'web_search', search_context_size: 'low' }], tool_choice: 'auto', max_tool_calls: 8, include: ['web_search_call.action.sources'],
       reasoning: { effort: 'low' }, max_output_tokens: 9000,
     });
@@ -71,7 +71,7 @@ async function generar(c) {
 async function traducir(html) {
   const r = await openai({
     model: MODELO_ES, reasoning: { effort: 'low' }, max_output_tokens: 6000,
-    instructions: 'Translate this HTML article about event tickets into natural Spanish from Spain. Keep every HTML tag, name, score, date and time exactly as they are, without converting time zones. Write dates in Spanish and times in 24-hour format, with the time zone in Spanish: "7pm UK time" is "19:00 (hora del Reino Unido)", "local time" is "hora local". "Tickets" is "entradas". Add nothing, remove nothing. Return only the raw HTML.',
+    instructions: 'Translate this HTML article about event tickets into natural Spanish from Spain. Keep every HTML tag, name, score, date and time exactly as they are, without converting time zones. Write dates in Spanish and times in 24-hour format, with the time zone in Spanish: "7pm UK time" is "19:00 (hora del Reino Unido)", "local time" is "hora local". "Tickets" is "entradas". infotickets.com compares sellers and does not sell, so never write "comprar en infotickets.com". Add nothing, remove nothing. Return only the raw HTML.',
     input: html.replace(/<!--[\s\S]*?-->/g, '').trim(),
   });
   const es = limpiar(r.texto, HOY, 'es'), malo = problemas(es);

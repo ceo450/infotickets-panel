@@ -43,6 +43,18 @@ export function limpiar(bruto, fecha, idioma = 'en') {
   return `${h}\n<!-- ${marca}: ${fecha} -->`;
 }
 
+// Regla común 5: Infotickets no vende. Manda sobre lo que digan los prompts de las colecciones.
+export const REGLA_NO_VENDEMOS = `TICKET MENTION — THIS OVERRIDES ANY EARLIER INSTRUCTION
+infotickets.com does not sell tickets. It is an information site that compares ticket sellers, and the purchase is always made on the seller's own website.
+Never write that fans can buy, purchase, book, order or get tickets on, from, at or through infotickets.com, and never call it official or a partner.
+Near the end, write one natural sentence saying that fans can compare sellers or check ticket options for the TARGET ENTITY on infotickets.com. No invented urgency or availability.`;
+
+// ¿Alguna frase da a entender que la compra se hace en Infotickets?
+export function diceQueVendemos(texto) {
+  return soloTexto(texto).replace(/infotickets\.com/gi, 'INFOTICKETS').split(/[.!?;]/).some(f =>
+    /INFOTICKETS/.test(f) && /\b(buy|buying|purchas\w*|book|booking|order|secure|compra\w*|comprar|adquirir|reserva\w*)\b/i.test(f));
+}
+
 // Devuelve la lista de problemas. Vacía = se puede publicar.
 export function problemas(html) {
   const p = [];
@@ -59,6 +71,7 @@ export function problemas(html) {
     const a = (cuerpo.match(new RegExp(`<${e}>`, 'gi')) || []).length, c = (cuerpo.match(new RegExp(`</${e}>`, 'gi')) || []).length;
     if (a !== c) { p.push(`etiqueta sin cerrar: ${e}`); break; }
   }
+  if (diceQueVendemos(cuerpo)) p.push('da a entender que Infotickets vende entradas');
   if (/https?:\/\//i.test(t)) p.push('contiene una dirección web');
   if (/\b(as an ai|i (?:cannot|can't|could not|couldn't|was unable|am unable)|target entity|yyyy-mm-dd)\b/i.test(t)) p.push('contiene una frase del modelo, no un artículo');
   return p;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { limpiar, problemas, fechaDelTexto, coste, errorFatal, leerRespuesta, hoyMadrid } from '../lib/textos.mjs';
+import { diceQueVendemos, limpiar, problemas, fechaDelTexto, coste, errorFatal, leerRespuesta, hoyMadrid } from '../lib/textos.mjs';
 
 const P = `<p>${'<strong>Arsenal</strong> beat Fulham 2-0 on Saturday in the <strong>Premier League</strong>. '.repeat(6).trim()}</p>`;
 
@@ -46,3 +46,9 @@ test('lee la respuesta de la API', () => {
   assert.deepEqual(r, { texto: '<h2>x</h2>', busquedas: 1, fuentes: ['https://a.com', 'https://b.com'], completa: true });
 });
 test('la fecha es la de Madrid', () => assert.equal(hoyMadrid(new Date('2026-12-27T23:30:00Z')), '2026-12-28'));
+test('Infotickets no vende: frases que no pasan y frases que sí', () => {
+  assert.ok(diceQueVendemos('<p>Fans can buy <strong>Tickets</strong> for Arsenal on infotickets.com.</p>'));
+  assert.ok(diceQueVendemos('<p>Pueden comprar <strong>entradas</strong> en infotickets.com.</p>'));
+  assert.ok(!diceQueVendemos('<p>Fans can compare sellers of Arsenal <strong>Tickets</strong> on infotickets.com. You buy on the website of the seller.</p>'));
+  assert.ok(!diceQueVendemos('<p>Compara vendedores de entradas en infotickets.com.</p>'));
+});
