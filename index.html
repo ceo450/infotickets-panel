@@ -768,7 +768,7 @@ function updatePreview() {
     const monthStr = MONTHS_LONG[dt.getMonth()];
     const seoTitle = `Buy ${title} tickets${stadium?` at ${stadium}`:''} | ${sitename}`;
     const seoDesc = `Enjoy the ${evWord} ${title} in ${city}${stadium?` at ${stadium}`:''} on ${monthStr} ${dt.getDate()}, ${dt.getFullYear()}, buy the best tickets for this ${evWord} at ${sitename}`;
-    const dateMeta = `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}:00-04:00`;
+    const dateMeta = fechaTienda(dt);
     const competition = ev.competition?.name || ev.competition || ev.subcategory || ev.category || '';
     const rows = [
       ['Title', titleFlag], ['Handle', handle], ['SKU', sku],
@@ -812,6 +812,12 @@ function renderPreview(items, prefix) {
   </table></div>`;
 }
 // ── SHOPIFY PUBLISH ───────────────────────────────────────────────────────────
+// Hora local del evento con el desfase de la zona de la tienda ese día (-05:00 en invierno, -04:00 en verano): ver sync/lib/fechas.mjs
+function fechaTienda(dt) {
+  const p = n => String(n).padStart(2, '0'), dia = `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+  const z = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'longOffset' }).formatToParts(new Date(dia + 'T12:00:00Z')).find(x => x.type === 'timeZoneName').value.replace('GMT', '');
+  return `${dia}T${p(dt.getHours())}:${p(dt.getMinutes())}:00${z}`;
+}
 function buildShopifyProduct(ev) {
   const dt = parseDate(ev);
   const title = ev.name || '';
@@ -829,7 +835,7 @@ function buildShopifyProduct(ev) {
   const monthStr = MONTHS_LONG[dt.getMonth()];
   const seoTitle = `Buy ${title} tickets${stadium?` at ${stadium}`:''} | ${sitename}`;
   const seoDesc = `Enjoy the ${evWord} ${title} in ${city}${stadium?` at ${stadium}`:''} on ${monthStr} ${dt.getDate()}, ${dt.getFullYear()}, buy the best tickets for this ${evWord} at ${sitename}`;
-  const dateMeta = `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}:00-04:00`;
+  const dateMeta = fechaTienda(dt);
   const competition = ev.competition?.name || ev.competition || ev.subcategory || ev.category || '';
   return {
     product: {

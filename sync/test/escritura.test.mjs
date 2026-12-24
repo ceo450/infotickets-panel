@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { plan } from '../lib/match.mjs';
-import { preparar, aplicar, revertir, fechaHora, desfase, ETIQUETA_PENDIENTE } from '../lib/escritura.mjs';
+import { preparar, aplicar, revertir, fechaHora, ETIQUETA_PENDIENTE } from '../lib/escritura.mjs';
 import * as fta from '../suppliers/fta.mjs';
 
 const j = f => JSON.parse(fs.readFileSync(new URL(`./datos/${f}`, import.meta.url)));
@@ -36,11 +36,10 @@ function fakeShopify() {
   return { gql, calls };
 }
 
-test('hora local con el desfase fijo -04:00, como el resto de fichas', () => {
-  assert.equal(desfase(), '-04:00');
-  assert.equal(fechaHora('2026-12-15', null, '2026-12-13T21:30:00-03:00'), '2026-12-15T21:30:00-04:00');
-  assert.equal(fechaHora('2026-12-15', '19:00', ''), '2026-12-15T19:00:00-04:00');
-  assert.equal(fechaHora('2026-12-15', null, ''), '2026-12-15T00:00:00-04:00');
+test('hora local con el desfase de la zona de la tienda ese día', () => {
+  assert.equal(fechaHora('2026-12-15', null, '2026-12-13T21:30:00-03:00'), '2026-12-15T21:30:00-05:00');
+  assert.equal(fechaHora('2026-12-15', '19:00', ''), '2026-12-15T19:00:00-05:00');
+  assert.equal(fechaHora('2026-12-15', null, ''), '2026-12-15T00:00:00-05:00');
 });
 
 test('actualizar precio → solo el campo de precio, con el valor anterior para deshacer', () => {

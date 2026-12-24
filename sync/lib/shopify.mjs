@@ -4,6 +4,7 @@
 //   SHOPIFY_CLIENT_ID + SHOPIFY_CLIENT_SECRET   (app "Ticombo Panel", como el panel)
 //   o SHOPIFY_TOKEN        (token de acceso ya hecho)
 
+import { leerAntigua } from './fechas.mjs';
 export const STORE = process.env.SHOPIFY_STORE || 'infoticket.myshopify.com';
 const API = '2025-01';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -95,7 +96,7 @@ export async function loadProducts(log) {
         variants(first:1){ nodes{ sku } }
         pa: metafield(namespace:"event", key:"participants"){ value }
         mk: metafield(namespace:"event", key:"match_key"){ value }
-        dt: metafield(namespace:"my_fields", key:"date_and_time"){ value }
+        dt: metafield(namespace:"my_fields", key:"date_and_time"){ value updatedAt }
         comp: metafield(namespace:"custom", key:"competicion"){ value }
         est: metafield(namespace:"custom", key:"estadio"){ value }
         ubi: metafield(namespace:"custom", key:"ubicacion"){ value }
@@ -108,7 +109,7 @@ export async function loadProducts(log) {
     id: n.id, title: n.title, handle: n.handle, status: n.status, template: n.templateSuffix || '',
     sku: n.variants.nodes[0]?.sku || '',
     participants: jsonList(n.pa?.value), matchKey: n.mk?.value || '',
-    date: n.dt?.value || '', comp: n.comp?.value || '',
+    date: n.dt?.value || '', dateReal: n.dt ? leerAntigua(n.dt.value, n.dt.updatedAt) : '', dtGuardada: n.dt?.updatedAt || '', comp: n.comp?.value || '',
     estadio: n.est?.value || '', ubicacion: n.ubi?.value || '', country: n.pais?.value || '', competition: n.compe?.value || '',
     suppliers: Object.fromEntries(n.sup.nodes.map(m => [m.key, m.value])),
   }));

@@ -6,7 +6,7 @@
 //     time: 'HH:MM'|null, venue, city, country, price (EUR), priceOrig, currency, url }
 //
 // Acciones posibles:
-//   actualizar  la ficha ya tiene este evento del proveedor (por su ID): precio, enlace o fecha
+//   actualizar  la ficha ya tiene este evento del proveedor (por su ID): precio, enlace, fecha u hora
 //   sin cambios la ficha ya tiene este evento y no cambia nada
 //   enriquecer  hay ficha del partido pero sin este proveedor: se añade
 //   crear       no hay ficha y cumple la regla (dos equipos en la lista y al menos uno con colección)
@@ -16,6 +16,7 @@
 //   fuera       no se trabaja (no es fútbol, ya jugado…)
 
 import { buildIndex, findParticipant, norm, WOMEN, isFinalOrTbd, esMundialFemenino } from './participants.mjs';
+import { horaFiable, objetivo } from './fechas.mjs';
 
 export const VENTANA_DIAS = 7; // margen para detectar un cambio de fecha
 
@@ -94,6 +95,7 @@ export function plan(events, { supplier, products, participants, today, ventana 
   const { idx } = prepareProducts(products, participants);
   const live = products.filter(p => p.status === 'ACTIVE' || p.status === 'DRAFT');
 
+  const fiable = horaFiable(events, today);
   const byEventId = new Map(), byKey = new Map(), byPair = new Map();
   const push = (m, k, v) => { if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
   for (const pr of live) {
@@ -119,6 +121,11 @@ export function plan(events, { supplier, products, participants, today, ventana 
     // no vaya y venga cada noche. Si este proveedor es el único, sí se sigue.
     const otros = (String(pr.suppliers.active || '').match(/gid:\/\/[^"\]]+/g) || []).some(g => g !== supplier.id);
     if (fd && ev.date && fd !== ev.date && !deRelleno(ev.date) && !(ev.porConfirmar && otros)) c.push({ campo: 'fecha', antes: fd, despues: ev.date });
+    // Hora (24 dic, decisión de Miquel: cada noche se corrige también lo que se ve en la web). Solo si el proveedor da horas.
+    else if (pr.date && fd && fd === ev.date && (ev.time || ev.horaPorConfirmar)) {
+      const o = objetivo(pr.dateReal || pr.date, fd, ev, fiable(ev));
+      if (o !== pr.date) c.push({ campo: 'hora', antes: pr.date, despues: o });
+    }
     return c;
   }
 

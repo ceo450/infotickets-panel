@@ -70,9 +70,9 @@ jobs:
       - name: Pruebas del núcleo
         run: npm test || (echo "## ❌ Fallan las pruebas del núcleo (ver el paso 'Pruebas del núcleo')" >> $GITHUB_STEP_SUMMARY; exit 1)
 
-      - name: Fechas y horas de las fichas (ensayo, solo lectura)
+      - name: Fechas y horas de las fichas (corrección de una vez)
         if: inputs.proveedor == 'fechas'
-        run: node fechas.mjs
+        run: node fechas.mjs ${{ inputs.modo == 'escribir' && '--escribir' || '' }}
         env:
           TICOMBO_API_KEY: ${{ secrets.TICOMBO_API_KEY }}
 

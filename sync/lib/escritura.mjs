@@ -16,6 +16,7 @@ import { norm } from './participants.mjs';
 import { paisPermitido } from './paises.mjs';
 import { mapaAlias } from './normalizar.mjs';
 import { repartir } from './forzada.mjs';
+import { componer, partes } from './fechas.mjs';
 
 export const ETIQUETA_PENDIENTE = 'pendiente-aprobacion';
 export const ETIQUETA_RECHAZADA = 'rechazada';
@@ -23,12 +24,6 @@ export const PLANTILLA_NUEVA = 'agregador'; // desde el lanzamiento (interruptor
 export const PLANTILLA_ANTIGUA = 'viagogo-products'; // hasta el lanzamiento (Bloque 6) las fichas nuevas salen como las migradas
 const AVISO_AFILIACION = 'Some links on this page may lead to affiliate sites, which means Infotickets could earn a commission if you make a purchase, at no extra cost to you.';
 const MESES_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-// Desfase de date_and_time: se guarda SIEMPRE la hora local del partido con "-04:00" (decidido 11 dic).
-// La tienda está en America/New_York y el tema convierte la hora a esa zona: con -04:00 enseña la hora local
-// tal cual, como en el resto de fichas. Arreglarlo de verdad queda para la fase de Ampliación (ver Bloqueos).
-export const DESFASE = '-04:00';
-export const desfase = () => DESFASE;
 
 const paisDe = p => (p?.pais || (p?.codigo || '').slice(5, 7) || '').toUpperCase();
 const bandera = cc => (/^[A-Z]{2}$/.test(cc) && cc !== 'XX' ? cc.replace(/./g, c => String.fromCodePoint(127397 + c.charCodeAt(0))) : '');
@@ -38,11 +33,9 @@ const slug = s => norm(s).replace(/\s+/g, '-');
 const dinero = n => JSON.stringify({ amount: Number(n).toFixed(2), currency_code: 'EUR' });
 const lista = v => { try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 
-// Fecha y hora local con el desfase fijo: si el proveedor no da hora, se conserva la de la ficha.
+// Fecha y hora local (ver lib/fechas.mjs): si el proveedor no da hora, se conserva la de la ficha.
 export function fechaHora(fecha, hora, anterior) {
-  const m = String(anterior || '').match(/T(\d{2}:\d{2})/);
-  const h = hora || m?.[1] || '00:00';
-  return `${fecha}T${h}:00${DESFASE}`;
+  return componer(fecha, hora || partes(anterior)?.hora);
 }
 
 // Cambios en una ficha existente. Devuelve { productId, title, accion, set: [metafields], antes: [{namespace,key,value|null}] }
@@ -70,8 +63,8 @@ export function cambiosFicha(row, { supplier, productos, mapaComp }) {
     } else if (c.campo === 'fecha' && ev?.date) {
       const [, l, v] = String(pr.matchKey).split('|');
       if (l && v) pon('event', 'match_key', 'single_line_text_field', `${ev.date}|${l}|${v}`, pr.matchKey);
-      pon('my_fields', 'date_and_time', 'date_time', fechaHora(ev.date, ev.time, pr.date), pr.date || null);
-    }
+      pon('my_fields', 'date_and_time', 'date_time', fechaHora(ev.date, ev.time, pr.dateReal || pr.date), pr.date || null);
+    } else if (c.campo === 'hora') pon('my_fields', 'date_and_time', 'date_time', c.despues, c.antes);
   }
   // Rellenar huecos (11 dic): estadio, ciudad y país solo si la ficha no los tiene. Nunca se sobrescribe.
   if (ev && row.accion !== 'quitar') {
@@ -86,7 +79,6 @@ export function cambiosFicha(row, { supplier, productos, mapaComp }) {
       if (!pr.comp) pon('custom', 'competicion', 'single_line_text_field', comp.name, null);
     }
   }
-  // Cuando no hay cambio de fecha pero el proveedor da una hora distinta, no se toca: la hora la confirma Miquel.
   const accion = row.accion === 'sin cambios' ? 'rellenar' : row.accion;
   return set.length ? { productId: pr.id, title: pr.title, accion, compId: pr.competition || competicionDe(ev, mapaComp)?.id || null, set, antes } : null;
 }
@@ -159,6 +151,9 @@ export function preparar(rows, { supplier, products, participants, competiciones
   }
   const ops = [];
   for (const r of usar) { const c = cambiosFicha(r, { supplier, productos, mapaComp }); if (c) ops.push(c); }
+  // Fechas y horas, lo primero: que no se queden fuera por el tope de la noche.
+  const deFecha = o => o.set.some(s => s.key === 'date_and_time') ? 0 : 1;
+  ops.sort((x, y) => deFecha(x) - deFecha(y));
   for (const r of rows.filter(r => r.accion === 'crear')) ops.push(fichaNueva(r, { supplier, porCodigo, mapaComp, ciudadDe, lanzado }));
   // Primero lo automático (precios y enlaces de fichas que ya están a la venta), después las fichas nuevas.
   const rep = repartir(ops, max, forzada);
