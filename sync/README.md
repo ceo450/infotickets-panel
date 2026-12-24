@@ -61,9 +61,12 @@ Workflow **Lanzamiento - normalizar datos** (`.github/workflows/normalizar.yml`,
 
 ## Textos de colecciones (`textos.mjs`, workflow «Textos de colecciones»)
 
-Escribe cada semana el texto de actualidad de las colecciones con `custom.ai_enabled` = true, usando su `custom.ai_prompt` y la búsqueda web de OpenAI, y lo guarda en `custom.ai_response` (inglés y español). Sustituye al `ai-collection-content` de Innovate Group.
+Escribe el texto de las colecciones con AI Enabled encendido, con su AI Prompt y la búsqueda web de OpenAI, y lo guarda en `custom.ai_response` (inglés y español). Sustituye al `ai-collection-content` de Innovate Group.
 
-- Secreto: `OPENAI_API_KEY`. Usa también los de Shopify y `MAKE_WEBHOOK_URL` (email si hay fallos).
-- Cada texto pasa un control antes de guardarse; si no lo pasa, se queda el anterior. El tema oculta solo los que tienen más de 8 días, por la marca `<!-- Content updated: AAAA-MM-DD -->`.
-- Se para si se acaba el crédito o se llega al tope de gasto. Si se relanza el mismo día, sigue por las que faltan.
-- `deshacer` con el número de la ejecución devuelve los textos anteriores.
+- **Reglas:** `textos-reglas.mjs` (cada cuánto, caducidad, modelo, tope, instrucciones comunes). La hora, en `.github/workflows/textos.yml`.
+- **Por colección (metacampos en Shopify):** AI Enabled, AI Prompt, AI Ritmo (`partidos` / `quincenal`), AI Forzar. AI Próximo partido lo rellena el sistema.
+- **Ritmo:** `partidos` = el día después de cada partido (mínimo 2 días, máximo 7). `quincenal` = cada 14 días, con textos más amplios.
+- **Forzar:** Actions → Textos de colecciones → `actualizar` con la dirección de la colección (al momento), o AI Forzar (siguiente pasada diaria).
+- **Control:** si un texto no lo pasa, se queda el anterior y se reintenta al día siguiente. Se para sin crédito o al llegar al tope.
+- **Caducidad:** la marca `<!-- valid until: AAAA-MM-DD -->` la lee el tema (`snippets/ai-texto-vigente.liquid`); pasada la fecha, o con AI Enabled apagado, sale la descripción normal.
+- **Secretos:** `OPENAI_API_KEY`, los de Shopify y `MAKE_WEBHOOK_URL`.

@@ -30,7 +30,7 @@ const PERMITIDAS = new Set(['h2', 'h3', 'p', 'strong', 'em', 'b', 'i', 'ul', 'ol
 
 // Deja el HTML listo para la web: sin vallas de código, citas, enlaces ni comentarios del modelo,
 // con el titular en h2 (la página ya tiene su h1) y con nuestra marca de fecha al final.
-export function limpiar(bruto, fecha, idioma = 'en') {
+export function limpiar(bruto, fecha, idioma = 'en', caduca = '') {
   let h = String(bruto || '').replace(/^\s*```(?:html)?\s*/i, '').replace(/\s*```\s*$/, '');
   h = h.replace(/<!--[\s\S]*?-->/g, '');
   h = h.replace(/\s*\(\s*\[[^\]]*\]\(https?:[^)]*\)(?:\s*[,;]\s*\[[^\]]*\]\(https?:[^)]*\))*\s*\)/g, ''); // ([web](url))
@@ -40,15 +40,11 @@ export function limpiar(bruto, fecha, idioma = 'en') {
   h = h.replace(/<(\/?)h1\b[^>]*>/gi, '<$1h2>');
   h = h.replace(/<(h2|h3|p|strong|em|b|i|ul|ol|li)\s[^>]*>/gi, '<$1>').trim();
   const marca = idioma === 'es' ? 'Contenido actualizado' : 'Content updated';
-  return `${h}\n<!-- ${marca}: ${fecha} -->`;
+  // "valid until" va igual en los dos idiomas: es lo que lee el tema (snippets/ai-texto-vigente.liquid).
+  return `${h}\n${caduca ? `<!-- valid until: ${caduca} -->\n` : ''}<!-- ${marca}: ${fecha} -->`;
 }
 
-// Regla común 5: Infotickets no vende. Manda sobre lo que digan los prompts de las colecciones.
-export const REGLA_NO_VENDEMOS = `TICKET MENTION — THIS OVERRIDES ANY EARLIER INSTRUCTION
-infotickets.com does not sell tickets. It is an information site that compares ticket sellers, and the purchase is always made on the seller's own website.
-Never write that fans can buy, purchase, book, order or get tickets on, from, at or through infotickets.com, and never call it official or a partner.
-Near the end, write one natural sentence saying that fans can compare sellers or check ticket options for the TARGET ENTITY on infotickets.com. No invented urgency or availability.`;
-
+// Regla común 5: Infotickets no vende. La instrucción está en textos-reglas.mjs (PARA_TODAS); esto es el control.
 // ¿Alguna frase da a entender que la compra se hace en Infotickets?
 export function diceQueVendemos(texto) {
   return soloTexto(texto).replace(/infotickets\.com/gi, 'INFOTICKETS').split(/[.!?;]/).some(f =>
@@ -95,4 +91,31 @@ export function leerRespuesta(d) {
   const consultadas = salida.filter(o => o.type === 'web_search_call').flatMap(o => o.action?.sources || []).map(f => f.url || f.name || f.type);
   const fuentes = [...new Set([...citas, ...consultadas].filter(Boolean))].slice(0, 15);
   return { texto, busquedas, fuentes, completa: d?.status === 'completed' };
+}
+
+export const sumarDias = (f, n) => new Date(Date.parse(`${f}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+export const diasEntre = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
+
+// El modelo acaba con <!-- NEXT MATCH: AAAA-MM-DD -->. Solo vale si es de hoy a 120 días.
+export function proximoPartido(bruto, hoy) {
+  const f = String(bruto || '').match(/NEXT MATCH:\s*(\d{4}-\d{2}-\d{2})/i)?.[1];
+  if (!f || Number.isNaN(Date.parse(f))) return '';
+  const d = diasEntre(hoy, f);
+  return d >= 0 && d <= 120 ? f : '';
+}
+
+// ¿Toca rehacer hoy este texto? Devuelve el motivo, o '' si no toca.
+export function toca(c, hoy, R) {
+  if (!c.activa || !c.prompt) return '';
+  if (c.forzar) return 'forzada';
+  const hecho = fechaDelTexto(c.antes);
+  if (!hecho) return 'sin texto';
+  const edad = diasEntre(hecho, hoy);
+  if (edad <= 0) return '';
+  if (c.ritmo === 'partidos') {
+    if (edad >= R.partidos.maximoDias) return `${edad} días sin renovar`;
+    if (c.proximo && c.proximo < hoy && c.proximo >= hecho && edad >= R.partidos.minimoDias) return `jugó el ${c.proximo}`;
+    return '';
+  }
+  return edad >= R.quincenal.maximoDias ? `${edad} días sin renovar` : '';
 }

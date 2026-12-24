@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diceQueVendemos, limpiar, problemas, fechaDelTexto, coste, errorFatal, leerRespuesta, hoyMadrid } from '../lib/textos.mjs';
+import { REGLAS } from '../textos-reglas.mjs';
+import { toca, proximoPartido, diceQueVendemos, limpiar, problemas, fechaDelTexto, coste, errorFatal, leerRespuesta, hoyMadrid } from '../lib/textos.mjs';
 
 const P = `<p>${'<strong>Arsenal</strong> beat Fulham 2-0 on Saturday in the <strong>Premier League</strong>. '.repeat(6).trim()}</p>`;
 
@@ -51,4 +52,35 @@ test('Infotickets no vende: frases que no pasan y frases que sí', () => {
   assert.ok(diceQueVendemos('<p>Pueden comprar <strong>entradas</strong> en infotickets.com.</p>'));
   assert.ok(!diceQueVendemos('<p>Fans can compare sellers of Arsenal <strong>Tickets</strong> on infotickets.com. You buy on the website of the seller.</p>'));
   assert.ok(!diceQueVendemos('<p>Compara vendedores de entradas en infotickets.com.</p>'));
+});
+test('caducidad: marca propia antes de la fecha de actualización', () => {
+  const h = limpiar('<h2>T</h2>' + P + '<!-- NEXT MATCH: 2027-01-03 -->', '2026-12-24', 'es', '2027-01-01');
+  assert.ok(h.endsWith('<!-- valid until: 2027-01-01 -->\n<!-- Contenido actualizado: 2026-12-24 -->'));
+  assert.equal(fechaDelTexto(h), '2026-12-24');
+});
+test('próximo partido: solo fechas creíbles', () => {
+  assert.equal(proximoPartido('x <!-- NEXT MATCH: 2027-01-03 -->', '2026-12-24'), '2027-01-03');
+  assert.equal(proximoPartido('<!-- NEXT MATCH: none -->', '2026-12-24'), '');
+  assert.equal(proximoPartido('<!-- NEXT MATCH: 2026-12-20 -->', '2026-12-24'), '');
+  assert.equal(proximoPartido('<!-- NEXT MATCH: 2027-13-45 -->', '2026-12-24'), '');
+});
+test('cuándo toca', () => {
+  const F = { partidos: { minimoDias: 2, maximoDias: 7, caducaDias: 8 }, quincenal: { maximoDias: 14, caducaDias: 17 } };
+  const c = (o = {}) => ({ activa: true, prompt: 'x', ritmo: 'partidos', antes: '<!-- Content updated: 2026-12-24 -->', proximo: '2026-12-27', ...o });
+  assert.equal(toca(c(), '2026-12-27', F), '');                       // día de partido
+  assert.match(toca(c(), '2026-12-28', F), /jugó/);                   // al día siguiente
+  assert.equal(toca(c({ proximo: '2026-12-24' }), '2026-12-25', F), ''); // mínimo dos días
+  assert.match(toca(c({ proximo: '2026-12-24' }), '2026-12-26', F), /jugó/);
+  assert.match(toca(c({ proximo: '2027-01-10' }), '2026-12-31', F), /7 días/); // parón
+  assert.equal(toca(c({ proximo: '' }), '2026-12-30', F), '');
+  assert.equal(toca(c({ ritmo: 'quincenal' }), '2027-01-06', F), '');
+  assert.match(toca(c({ ritmo: 'quincenal' }), '2027-01-07', F), /14 días/);
+  assert.equal(toca(c({ activa: false, forzar: true }), '2027-01-30', F), ''); // apagada manda
+  assert.equal(toca(c({ forzar: true }), '2026-12-24', F), 'forzada');
+  assert.equal(toca(c({ antes: null }), '2026-12-24', F), 'sin texto');
+});
+test('las reglas publicadas son coherentes', () => {
+  assert.ok(REGLAS.partidos.caducaDias > REGLAS.partidos.maximoDias && REGLAS.quincenal.caducaDias > REGLAS.quincenal.maximoDias);
+  assert.ok(REGLAS.partidos.minimoDias >= 1 && REGLAS.topeDiario > 0);
+  assert.doesNotThrow(() => coste(REGLAS.modelo, {}));
 });

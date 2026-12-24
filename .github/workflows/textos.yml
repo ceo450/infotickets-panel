@@ -1,32 +1,40 @@
 name: Textos de colecciones
 
-# Escribe el texto de actualidad de cada colección con custom.ai_enabled = true (campo custom.ai_response).
-# Sustituye al workflow de Innovate Group. De momento SOLO a mano: Actions → Run workflow.
-#   prueba    genera los textos y los enseña en el informe. No cambia nada en Shopify.
-#   escribir  además los guarda (inglés y español). Si uno falla, se queda el anterior y llega un email.
-#   deshacer  devuelve los textos que había antes de una ejecución "escribir" (pon su número).
-# Automático los lunes: pendiente de que Miquel apruebe la prueba (24 dic 2026).
+# Escribe el texto de las colecciones con AI Enabled encendido (campo custom.ai_response), en inglés y español.
+# Las reglas (cada cuánto, caducidad, modelo, tope de gasto, instrucciones) están en sync/textos-reglas.mjs.
+#
+# CADA DÍA (automático): rehace solo las que tocan: equipos al día siguiente de jugar, el resto cada 2 semanas,
+#   y las que tengan AI Forzar encendido.
+# A MANO (Actions → Run workflow):
+#   prueba             genera los textos y los enseña en el informe. No cambia nada en la web.
+#   actualizar         rehace y guarda ya las colecciones que pongas. Vacío = todas las encendidas (unos 14 $).
+#   diario             lanza ahora la misma pasada que la automática.
+#   ritmo-partidos     pone esas colecciones en AI Ritmo = partidos.
+#   ritmo-quincenal    pone esas colecciones en AI Ritmo = quincenal.
+#   deshacer           devuelve los textos que había antes de una ejecución (pon su número).
 on:
+  # HORA: en UTC. '7 6 * * *' = 7:07 en Madrid en invierno y 8:07 en verano.
+  schedule:
+    - cron: '7 6 * * *'
   workflow_dispatch:
     inputs:
       modo:
-        description: 'Modo'
+        description: 'Qué hacer'
         type: choice
         default: prueba
-        options: [prueba, escribir, deshacer]
+        options: [prueba, actualizar, diario, ritmo-partidos, ritmo-quincenal, deshacer]
       colecciones:
-        description: 'Solo estas (handles o direcciones, separadas por comas). Vacío = todas las encendidas'
+        description: 'Colecciones: pega sus direcciones o handles, separadas por comas. Vacío = todas las encendidas'
         type: string
-        default: 'arsenal-tickets,real-madrid-tickets,birmingham-city-fc-tickets'
-      modelo:
-        description: 'Modelo de OpenAI (luna = barato, terra = medio, sol = mejor)'
-        type: choice
-        default: gpt-6.1-terra
-        options: [gpt-6-luna, gpt-6.1-terra, gpt-6.2-sol]
+        default: ''
       tope:
-        description: 'Tope de gasto de esta ejecución, en dólares'
+        description: 'Tope de gasto en dólares'
         type: string
         default: '2'
+      forzar:
+        description: 'Rehacer también las que ya se han actualizado hoy'
+        type: boolean
+        default: true
       ejecucion:
         description: 'Solo para deshacer: número de la ejecución (sale en su dirección: .../actions/runs/NÚMERO)'
         type: string
@@ -51,6 +59,13 @@ jobs:
       SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
       SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
       SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      MODO: ${{ inputs.modo || 'diario' }}
+      COLECCIONES: ${{ inputs.colecciones }}
+      TOPE: ${{ inputs.tope }}
+      FORZAR: ${{ inputs.forzar }}
     steps:
       - uses: actions/checkout@v4
 
@@ -70,20 +85,18 @@ jobs:
           run-id: ${{ inputs.ejecucion }}
           github-token: ${{ github.token }}
 
-      - name: Deshacer
-        if: inputs.modo == 'deshacer'
-        run: node textos.mjs --deshacer deshacer/deshacer.json
-
       - name: Textos
-        if: inputs.modo != 'deshacer'
-        run: node textos.mjs ${{ inputs.modo == 'escribir' && '--escribir' || '' }} --modelo "$MODELO" --tope "$TOPE" ${COLECCIONES:+--colecciones "$COLECCIONES"}
-        env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          MODELO: ${{ inputs.modelo }}
-          TOPE: ${{ inputs.tope }}
-          COLECCIONES: ${{ inputs.colecciones }}
+        run: |
+          C=(); [ -n "$COLECCIONES" ] && C=(--colecciones "$COLECCIONES")
+          F=(); [ "$FORZAR" = "true" ] && F=(--forzar)
+          case "$MODO" in
+            diario)          node textos.mjs --escribir --diario ;;
+            prueba)          node textos.mjs --tope "$TOPE" "${C[@]}" ;;
+            actualizar)      node textos.mjs --escribir --tope "$TOPE" "${C[@]}" "${F[@]}" ;;
+            ritmo-partidos)  node textos.mjs --ritmo partidos "${C[@]}" ;;
+            ritmo-quincenal) node textos.mjs --ritmo quincenal "${C[@]}" ;;
+            deshacer)        node textos.mjs --deshacer deshacer/deshacer.json ;;
+          esac
 
       - name: Guardar el informe
         if: always() && inputs.modo != 'deshacer'
